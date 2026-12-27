@@ -1,0 +1,6 @@
+{
+  "name": "FolioLoop",
+  "description": "Exchange individual books, lend copies with doorstep delivery, and track scheduled returns across your neighborhood.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
