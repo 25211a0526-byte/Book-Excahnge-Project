@@ -5,14 +5,12 @@ import {
   DirectMessage,
   StudentConnection,
   StudentProfile,
-  StudyStage,
   UserProfile,
 } from '../types';
 import {
   DEPARTMENTS,
   formatTimeShort,
   STUDY_STAGE_LABELS,
-  STUDY_STAGE_OPTIONS,
 } from '../utils/storage';
 
 interface StudentsViewProps {
@@ -47,7 +45,6 @@ export function StudentsView({
   const [tab, setTab] = useState<TabKey>('directory');
   const [query, setQuery] = useState('');
   const [deptFilter, setDeptFilter] = useState('All');
-  const [stageFilter, setStageFilter] = useState<'all' | StudyStage>('all');
   const [activePeerId, setActivePeerId] = useState<string | null>(
     initialPeerId ?? null
   );
@@ -88,7 +85,6 @@ export function StudentsView({
     const q = query.trim().toLowerCase();
     return students.filter((s) => {
       if (deptFilter !== 'All' && s.department !== deptFilter) return false;
-      if (stageFilter !== 'all' && s.studyStage !== stageFilter) return false;
       if (!q) return true;
       return (
         s.name.toLowerCase().includes(q) ||
@@ -98,7 +94,7 @@ export function StudentsView({
         s.interests.some((i) => i.toLowerCase().includes(q))
       );
     });
-  }, [students, deptFilter, stageFilter, query]);
+  }, [students, deptFilter, query]);
 
   const activeThreadPeer = useMemo(() => {
     if (activePeerId) {
@@ -209,7 +205,7 @@ export function StudentsView({
       {tab === 'directory' && (
         <div className="mt-6">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-            <div className="relative sm:col-span-5">
+            <div className="relative sm:col-span-7">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-subtle"
                 aria-hidden="true"
@@ -218,12 +214,12 @@ export function StudentsView({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search students by name, subject, hostel…"
+                placeholder="Search college students by name, subject, hostel…"
                 aria-label="Search students"
                 className="h-10 w-full rounded-md border border-line bg-surface pl-10 pr-4 text-sm text-ink placeholder:text-ink-subtle focus:border-forest"
               />
             </div>
-            <div className="sm:col-span-4">
+            <div className="sm:col-span-5">
               <select
                 value={deptFilter}
                 onChange={(e) => setDeptFilter(e.target.value)}
@@ -234,21 +230,6 @@ export function StudentsView({
                 {DEPARTMENTS.map((d) => (
                   <option key={d} value={d}>
                     {d}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="sm:col-span-3">
-              <select
-                value={stageFilter}
-                onChange={(e) => setStageFilter(e.target.value as 'all' | StudyStage)}
-                aria-label="Filter by study stage"
-                className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest"
-              >
-                <option value="all">All stages (16–25)</option>
-                {STUDY_STAGE_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.shortLabel}
                   </option>
                 ))}
               </select>

@@ -1,12 +1,11 @@
 import { FormEvent, useState } from 'react';
-import { Bookmark, CheckCircle2, LogOut, MailWarning, Pencil, Shield, Star, Trash2 } from 'lucide-react';
-import { Book, DeliveryOrder, FineRecord, StudyStage, UserProfile } from '../types';
+import { Bookmark, LogOut, Pencil, Shield, Star, Trash2 } from 'lucide-react';
+import { Book, DeliveryOrder, StudyStage, UserProfile } from '../types';
 import {
   DEPARTMENTS,
   formatShortDate,
   STUDY_SEMESTERS,
   STUDY_STAGE_LABELS,
-  STUDY_STAGE_OPTIONS,
 } from '../utils/storage';
 import { BookCover } from './BookCover';
 
@@ -14,13 +13,10 @@ interface MyShelfViewProps {
   profile: UserProfile | null;
   books: Book[];
   orders: DeliveryOrder[];
-  fines?: FineRecord[];
   onRequireAuth: (message: string) => void;
-  onOpenVerifyEmail: () => void;
   onOpenAdmin?: () => void;
   onUpdateProfile: (payload: {
     name: string;
-    rollNumber?: string;
     department: string;
     year: string;
     studyStage: StudyStage;
@@ -43,9 +39,7 @@ export function MyShelfView({
   profile,
   books,
   orders,
-  fines = [],
   onRequireAuth,
-  onOpenVerifyEmail,
   onOpenAdmin,
   onUpdateProfile,
   onLogout,
@@ -62,7 +56,7 @@ export function MyShelfView({
     name: profile?.name ?? '',
     department: profile?.department ?? DEPARTMENTS[0],
     year: profile?.year ?? STUDY_SEMESTERS[1],
-    studyStage: (profile?.studyStage ?? 'undergrad_19_21') as StudyStage,
+    studyStage: 'college_17_23' as StudyStage,
     neighborhood: profile?.neighborhood ?? '',
     city: profile?.city ?? '',
     bio: profile?.bio ?? '',
@@ -114,7 +108,7 @@ export function MyShelfView({
       name: profile.name,
       department: profile.department,
       year: profile.year,
-      studyStage: profile.studyStage ?? 'undergrad_19_21',
+      studyStage: 'college_17_23',
       neighborhood: profile.neighborhood,
       city: profile.city,
       bio: profile.bio,
@@ -139,12 +133,6 @@ export function MyShelfView({
           </h1>
           <p className="mt-1.5 text-sm text-ink-muted">
             {profile.name}
-            {profile.rollNumber && (
-              <>
-                <span className="mx-2" aria-hidden="true">·</span>
-                <span className="font-mono text-xs text-ink">{profile.rollNumber}</span>
-              </>
-            )}
             <span className="mx-2" aria-hidden="true">
               ·
             </span>
@@ -158,31 +146,10 @@ export function MyShelfView({
             </span>
             {profile.neighborhood}
           </p>
-          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
-            {profile.emailVerified ? (
-              <span className="inline-flex items-center gap-1 font-medium text-forest">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Verified ({profile.email})
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenVerifyEmail}
-                className="inline-flex items-center gap-1 font-medium text-amber-ink hover:underline cursor-pointer"
-              >
-                <MailWarning className="h-3.5 w-3.5" />
-                Verify college email ({profile.email})
-              </button>
-            )}
-            {fines.some((f) => f.paymentStatus === 'pending') && (
-              <span className="font-mono text-crimson font-medium">
-                Pending late fine(s): ₹
-                {fines
-                  .filter((f) => f.paymentStatus === 'pending')
-                  .reduce((sum, f) => sum + f.amountInr, 0)}
-              </span>
-            )}
-          </div>
+          <p className="mt-1 text-xs text-ink-subtle">
+            {profile.email}
+            {profile.role === 'admin' ? ' · Administrator' : ''}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -279,28 +246,6 @@ export function MyShelfView({
               {STUDY_SEMESTERS.map((s) => (
                 <option key={s} value={s}>
                   {s}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label
-              htmlFor="profile-stage"
-              className="mb-1 block text-xs font-medium text-ink"
-            >
-              Age / study stage
-            </label>
-            <select
-              id="profile-stage"
-              value={draft.studyStage}
-              onChange={(e) =>
-                setDraft((p) => ({ ...p, studyStage: e.target.value as StudyStage }))
-              }
-              className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest"
-            >
-              {STUDY_STAGE_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
                 </option>
               ))}
             </select>
@@ -555,8 +500,7 @@ export function MyShelfView({
         <div className="my-8 rounded-lg border border-line bg-surface px-6 py-16 text-center">
           <h2 className="font-display text-xl text-ink">Your shelf is empty</h2>
           <p className="mt-2 text-sm text-ink-muted">
-            Post an academic textbook or non-academic book so other students can take or
-            swap it for ₹0 (+ ₹5/10 km delivery).
+            List a textbook or read you have finished so a classmate can borrow or swap it through campus handover.
           </p>
           <button
             type="button"

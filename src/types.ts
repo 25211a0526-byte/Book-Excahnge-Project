@@ -2,7 +2,7 @@ export type UserRole = 'student' | 'admin';
 
 export type BookCategory = 'academic' | 'non_academic';
 
-export type StudyStage = 'school_16_18' | 'undergrad_19_21' | 'postgrad_22_25';
+export type StudyStage = 'college_17_23';
 
 export type AvailabilityMode = 'exchange' | 'borrow' | 'both' | 'donate';
 
@@ -36,6 +36,7 @@ export type ViewKey =
   | 'students'
   | 'exchanges'
   | 'deliveries'
+  | 'policy'
   | 'shelf'
   | 'admin';
 

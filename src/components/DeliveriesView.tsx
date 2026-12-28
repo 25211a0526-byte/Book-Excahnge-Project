@@ -6,7 +6,6 @@ import {
   DeliveryMethod,
   DeliveryOrder,
   DeliveryStage,
-  FineRecord,
   PlatformSettings,
   UserProfile,
 } from '../types';
@@ -15,7 +14,6 @@ import {
   DELIVERY_METHOD_LABELS,
   DELIVERY_STAGE_LABELS,
   DELIVERY_STAGE_ORDER,
-  formatInr,
   formatMonthDay,
   formatShortDate,
   getDueStatus,
@@ -28,9 +26,9 @@ interface DeliveriesViewProps {
   currentUser: UserProfile | null;
   orders: DeliveryOrder[];
   books: Book[];
-  fines: FineRecord[];
   settings: PlatformSettings;
   highlightedOrderId?: string | null;
+  onOpenPolicy: () => void;
   onRequireAuth: (message: string) => void;
   onAdvanceStage: (
     orderId: string,
@@ -61,32 +59,27 @@ interface DeliveriesViewProps {
     }
   ) => Promise<void> | void;
   onExtendDueDate: (orderId: string) => void;
-  onMarkFinePaid: (fineId: string, paymentRef: string) => Promise<void>;
   onBrowseBooks: () => void;
 }
 
-type FilterKey = 'active' | 'awaiting_return' | 'returned' | 'fines';
+type FilterKey = 'active' | 'awaiting_return' | 'returned';
 
 export function DeliveriesView({
   currentUser,
   orders,
   books,
-  fines,
   settings,
   highlightedOrderId,
+  onOpenPolicy,
   onRequireAuth,
   onAdvanceStage,
   onUpdateLocation,
   onScheduleReturn,
   onVerifyReturn,
   onExtendDueDate,
-  onMarkFinePaid,
   onBrowseBooks,
 }: DeliveriesViewProps) {
   const [filter, setFilter] = useState<FilterKey>('active');
-  const [fineRefDrafts, setFineRefDrafts] = useState<Record<string, string>>({});
-  const [fineBusyId, setFineBusyId] = useState<string | null>(null);
-  const [fineError, setFineError] = useState('');
   const [returnModalOrder, setReturnModalOrder] = useState<DeliveryOrder | null>(null);
   const [verifyModalOrder, setVerifyModalOrder] = useState<DeliveryOrder | null>(null);
   const [slipOrder, setSlipOrder] = useState<DeliveryOrder | null>(null);
@@ -137,7 +130,6 @@ export function DeliveriesView({
   const returnedOrders = orders.filter(
     (o) => o.stage === 'returned' || o.stage === 'cancelled'
   );
-  const openFinesCount = fines.filter((f) => f.paymentStatus === 'pending').length;
 
   const filteredOrders =
     filter === 'active'
@@ -201,7 +193,7 @@ export function DeliveriesView({
             Deliveries, Location Tracing &amp; Returns
           </h1>
           <p className="mt-1.5 text-sm text-ink-muted">
-            Policy: due {settings.defaultBorrowDays} days after delivery · Late fine ₹{settings.fineRatePerDay}/day · Delivery ₹5/10 km.
+            Follow campus handovers in real time, request due-date extensions, and confirm returned copies.
           </p>
         </div>
 
@@ -258,23 +250,23 @@ export function DeliveriesView({
               {returnedOrders.length}
             </span>
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={filter === 'fines'}
-            onClick={() => setFilter('fines')}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
-              filter === 'fines'
-                ? 'bg-surface text-ink shadow-xs'
-                : 'text-ink-muted hover:text-ink'
-            }`}
-          >
-            Fines{' '}
-            <span className={`ml-1 font-mono tabular-nums ${openFinesCount > 0 ? 'text-crimson font-semibold' : 'text-ink-subtle'}`}>
-              {fines.length}
-            </span>
-          </button>
         </div>
+      </div>
+
+      {/* Concise Return Policy Strip */}
+      <div className="mt-6 flex flex-col gap-2 rounded-md border border-line bg-surface px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-ink-muted">
+          <span className="font-semibold text-ink">Return policy:</span>{' '}
+          {settings.defaultBorrowDays || 15}-day borrow from delivery · Up to 2 extensions (+7 days) · Campus pickup &amp; handover ·{' '}
+          {settings.fineRatePerDay > 0 ? `₹${settings.fineRatePerDay}/late day` : 'No late fines active'} · Return OTP verification
+        </p>
+        <button
+          type="button"
+          onClick={onOpenPolicy}
+          className="shrink-0 font-medium text-forest hover:underline cursor-pointer whitespace-nowrap text-left sm:text-right"
+        >
+          View return policy
+        </button>
       </div>
 
       {!currentUser ? (
@@ -283,7 +275,7 @@ export function DeliveriesView({
             Sign in to trace deliveries and returns
           </h2>
           <p className="mt-2 text-sm text-ink-muted">
-            Follow live location pins, check your ₹5/10 km delivery receipts, and schedule
+            Follow live campus handover pins, review your dispatch slips, and schedule
             return pickups.
           </p>
           <button
@@ -293,111 +285,6 @@ export function DeliveriesView({
           >
             Sign in
           </button>
-        </div>
-      ) : filter === 'fines' ? (
-        <div className="mt-8 space-y-4">
-          <div className="rounded-md border border-line bg-surface-muted px-4 py-3 text-xs text-ink-muted">
-            Late fines accrue automatically at <strong className="text-ink">₹{settings.fineRatePerDay} per late day</strong> beyond the {settings.defaultBorrowDays}-day window (measured from delivery date). Submit your UPI/receipt reference below for admin verification.
-          </div>
-          {fineError && (
-            <p className="text-xs font-medium text-crimson" role="alert">
-              {fineError}
-            </p>
-          )}
-          {fines.length === 0 ? (
-            <div className="rounded-lg border border-line bg-surface px-6 py-14 text-center">
-              <p className="font-display text-xl text-ink">No late fines</p>
-              <p className="mt-1.5 text-xs text-ink-muted">
-                All your borrowed books are on time or settled cleanly.
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-line rounded-lg border border-line bg-surface">
-              {fines.map((fine) => (
-                <div
-                  key={fine.id}
-                  className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <p className="font-mono text-[11px] text-ink-subtle">
-                      {fine.trackingCode} · Due {formatShortDate(fine.dueDate)}
-                    </p>
-                    <p className="mt-0.5 text-sm font-semibold text-ink">
-                      {fine.bookTitle}
-                    </p>
-                    <p className="mt-1 text-xs text-ink-muted">
-                      <span className="font-mono text-crimson">
-                        {fine.lateDays} late day(s) × ₹{fine.ratePerDay}
-                      </span>{' '}
-                      ={' '}
-                      <strong className="font-mono text-ink">
-                        {formatInr(fine.amountInr)}
-                      </strong>
-                    </p>
-                    {fine.paymentRef && (
-                      <p className="mt-0.5 font-mono text-[11px] text-ink-subtle">
-                        Payment ref: {fine.paymentRef}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`font-mono text-[11px] uppercase font-medium ${
-                        fine.paymentStatus === 'verified' || fine.paymentStatus === 'waived'
-                          ? 'text-forest'
-                          : fine.paymentStatus === 'marked_paid'
-                          ? 'text-amber-ink'
-                          : 'text-crimson'
-                      }`}
-                    >
-                      {fine.paymentStatus.replace('_', ' ')}
-                    </span>
-                    {fine.paymentStatus === 'pending' && (
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={fineRefDrafts[fine.id] ?? ''}
-                          onChange={(e) =>
-                            setFineRefDrafts((prev) => ({
-                              ...prev,
-                              [fine.id]: e.target.value,
-                            }))
-                          }
-                          placeholder="UPI / receipt ref"
-                          className="h-9 w-40 rounded-md border border-line-strong bg-surface px-2.5 text-xs text-ink focus:border-forest focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          disabled={fineBusyId === fine.id}
-                          onClick={async () => {
-                            const ref = (fineRefDrafts[fine.id] ?? '').trim();
-                            if (ref.length < 4) {
-                              setFineError('Enter at least 4 characters for your payment reference.');
-                              return;
-                            }
-                            setFineError('');
-                            setFineBusyId(fine.id);
-                            try {
-                              await onMarkFinePaid(fine.id, ref);
-                            } catch (err) {
-                              setFineError(
-                                err instanceof Error ? err.message : 'Failed to submit payment ref.'
-                              );
-                            } finally {
-                              setFineBusyId(null);
-                            }
-                          }}
-                          className="rounded-md bg-forest px-3 py-2 text-xs font-medium text-white cursor-pointer hover:bg-forest-hover disabled:opacity-60"
-                        >
-                          Mark Paid
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       ) : filteredOrders.length === 0 ? (
         <div className="my-12 rounded-lg border border-line bg-surface px-6 py-16 text-center">
@@ -474,10 +361,19 @@ export function DeliveriesView({
                         <span className="mx-1.5" aria-hidden="true">
                           ·
                         </span>
-                        <span className="font-mono tabular-nums text-ink">
-                          ₹0 book + {formatInr(order.deliveryFeeInr)} delivery (
-                          {order.distanceKm.toFixed(1)} km)
+                        <span className="font-mono text-forest">
+                          Campus handover
                         </span>
+                        {order.deliveryPartner && (
+                          <>
+                            <span className="mx-1.5" aria-hidden="true">
+                              ·
+                            </span>
+                            <span className="text-ink-muted">
+                              Volunteer: <span className="font-medium text-ink">{order.deliveryPartner}</span>
+                            </span>
+                          </>
+                        )}
                       </p>
                       <p className="text-xs text-ink-subtle">{order.deliveryAddress}</p>
                     </div>
@@ -493,15 +389,8 @@ export function DeliveriesView({
                           ? 'Order cancelled'
                           : order.stage === 'returned'
                           ? `Returned ${formatShortDate(order.returnedDate)}`
-                          : order.stage === 'packed' || order.stage === 'outbound_transit'
-                          ? `Due ${settings.defaultBorrowDays}d after delivery`
                           : `Due by ${formatShortDate(order.dueDate)}`}
                       </p>
-                      {order.lateDays > 0 && order.stage !== 'returned' && order.stage !== 'cancelled' && (
-                        <p className="mt-0.5 font-mono text-[11px] font-semibold text-crimson">
-                          Est. late fine: {formatInr(order.fineAmountInr)}
-                        </p>
-                      )}
                     </div>
                     <button
                       type="button"
@@ -509,7 +398,7 @@ export function DeliveriesView({
                       className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink cursor-pointer whitespace-nowrap"
                     >
                       <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                      Dispatch &amp; fee slip
+                      Dispatch slip
                     </button>
                   </div>
                 </div>
@@ -573,15 +462,21 @@ export function DeliveriesView({
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-paper px-4 py-2.5 text-xs">
                     <span className="inline-flex items-center gap-1.5 text-ink-muted">
                       <ShieldCheck className="h-3.5 w-3.5 text-forest" aria-hidden="true" />
-                      {order.stage === 'packed' || order.stage === 'outbound_transit'
-                        ? 'Handover OTP (share on receipt):'
-                        : 'Return OTP (share when returning):'}
+                      {order.role === 'borrowing'
+                        ? order.stage === 'packed' || order.stage === 'outbound_transit'
+                          ? 'Handover OTP (share on receipt):'
+                          : 'Return OTP (share when returning):'
+                        : order.stage === 'packed' || order.stage === 'outbound_transit'
+                        ? 'Ask borrower for their 4-digit Handover OTP on delivery'
+                        : 'Ask borrower for their 4-digit Return OTP on collection'}
                     </span>
-                    <span className="font-mono text-sm font-semibold tracking-[0.2em] tabular-nums text-ink">
-                      {order.stage === 'packed' || order.stage === 'outbound_transit'
-                        ? order.handoverOtp
-                        : order.returnOtp}
-                    </span>
+                    {order.role === 'borrowing' && (
+                      <span className="font-mono text-sm font-semibold tracking-[0.2em] tabular-nums text-ink">
+                        {order.stage === 'packed' || order.stage === 'outbound_transit'
+                          ? order.handoverOtp
+                          : order.returnOtp}
+                      </span>
+                    )}
                   </div>
                 )}
 
@@ -927,7 +822,7 @@ export function DeliveriesView({
                     onChange={(e) =>
                       setVerifyOtp(e.target.value.replace(/\D/g, '').slice(0, 4))
                     }
-                    placeholder={`Code: ${verifyModalOrder.returnOtp}`}
+                    placeholder="4-digit code"
                     className="h-10 w-full rounded-md border border-line bg-surface px-3 font-mono text-sm tracking-[0.16em] tabular-nums text-ink placeholder:tracking-normal focus:border-forest"
                   />
                 </div>
@@ -1039,7 +934,7 @@ export function DeliveriesView({
                   {slipOrder.trackingCode}
                 </p>
                 <h3 className="mt-1 font-display text-2xl text-ink">
-                  Dispatch &amp; Fee Slip
+                  Dispatch Slip
                 </h3>
               </div>
               <button
@@ -1060,19 +955,27 @@ export function DeliveriesView({
                 </dd>
               </div>
               <div className="flex justify-between gap-4 py-2.5">
-                <dt className="text-ink-muted">Book rental cost</dt>
-                <dd className="font-mono tabular-nums font-medium text-forest">
-                  ₹0 (Free student exchange)
+                <dt className="text-ink-muted">Exchange type</dt>
+                <dd className="font-medium text-forest capitalize">
+                  {slipOrder.type} · College exchange
                 </dd>
               </div>
               <div className="flex justify-between gap-4 py-2.5">
                 <dt className="text-ink-muted">
-                  Delivery fee ({slipOrder.distanceKm.toFixed(1)} km · ₹5/10 km)
+                  Handover route ({slipOrder.distanceKm.toFixed(1)} km)
                 </dt>
-                <dd className="font-mono tabular-nums font-medium text-ink">
-                  {formatInr(slipOrder.deliveryFeeInr)}
+                <dd className="font-medium text-ink">
+                  {DELIVERY_METHOD_LABELS[slipOrder.deliveryMethod]}
                 </dd>
               </div>
+              {slipOrder.deliveryPartner && (
+                <div className="flex justify-between gap-4 py-2.5">
+                  <dt className="text-ink-muted">Assigned volunteer / partner</dt>
+                  <dd className="text-right font-medium text-ink">
+                    {slipOrder.deliveryPartner}
+                  </dd>
+                </div>
+              )}
               <div className="flex justify-between gap-4 py-2.5">
                 <dt className="text-ink-muted">
                   {slipOrder.role === 'lending' ? 'Recipient' : 'Owner'}

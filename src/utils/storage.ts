@@ -15,49 +15,32 @@ export const STUDY_STAGE_OPTIONS: {
   shortLabel: string;
 }[] = [
   {
-    id: 'school_16_18',
-    label: 'High School / Inter (Age 16–18)',
-    shortLabel: '16–18 · School / Inter',
-  },
-  {
-    id: 'undergrad_19_21',
-    label: 'Undergraduate (Age 19–21)',
-    shortLabel: '19–21 · Undergrad',
-  },
-  {
-    id: 'postgrad_22_25',
-    label: 'Postgrad / Exam Prep (Age 22–25)',
-    shortLabel: '22–25 · Postgrad / Prep',
+    id: 'college_17_23',
+    label: 'College Student',
+    shortLabel: 'Campus Student',
   },
 ];
 
 export const STUDY_STAGE_LABELS: Record<StudyStage, string> = {
-  school_16_18: '16–18 · School / Inter',
-  undergrad_19_21: '19–21 · Undergrad',
-  postgrad_22_25: '22–25 · Postgrad / Prep',
+  college_17_23: 'Campus Student',
 };
 
 export const SAFE_CAMPUS_SPOTS: string[] = [
   'Central Library Gate',
   'Main Campus Reception',
   'Hostel Security Desk',
-  'Nearest Metro Station Exit',
+  'Department Notice Board',
 ];
 
-export const DELIVERY_RATE_INR_PER_10KM = 5;
+export const DELIVERY_RATE_INR_PER_10KM = 0;
 export const DEFAULT_BORROW_DAYS = 15;
 export const DEFAULT_FINE_RATE_INR = 10;
 
 export function calculateDeliveryFeeInr(
-  distanceKm: number,
-  method: DeliveryMethod
+  _distanceKm: number,
+  _method: DeliveryMethod
 ): number {
-  if (method === 'pickup') return 0;
-  const safeKm = Math.max(0.5, Number.isFinite(distanceKm) ? distanceKm : 1);
-  return Math.max(
-    DELIVERY_RATE_INR_PER_10KM,
-    Math.ceil(safeKm / 10) * DELIVERY_RATE_INR_PER_10KM
-  );
+  return 0;
 }
 
 export function formatInr(amount: number): string {
@@ -209,14 +192,6 @@ export const ACADEMIC_GENRES: string[] = [
   'Mechanical Engineering',
   'Civil Engineering',
   'Competitive Examination Books',
-  'Other Academic Books',
-  'Engineering',
-  'Sciences & Lab',
-  'Economics & Business',
-  'Architecture & Design',
-  'Medicine & Biotech',
-  'Exam Prep',
-  'Law & Humanities',
 ];
 
 export const NON_ACADEMIC_GENRES: string[] = [
@@ -228,7 +203,6 @@ export const NON_ACADEMIC_GENRES: string[] = [
   'Self-Development',
   'Biography',
   'Poetry',
-  'Travel & Culture',
 ];
 
 export const BOOK_GENRES: string[] = [
@@ -247,8 +221,6 @@ export const STUDY_SEMESTERS: string[] = [
   'Year 3 · Sem 5',
   'Year 3 · Sem 6',
   'Year 4 · Sem 7–8',
-  'Postgrad',
-  'Competitive Prep',
 ];
 
 export const DEPARTMENTS: string[] = [
@@ -281,10 +253,10 @@ export const BOOK_BINDINGS: BookBinding[] = [
 ];
 
 export const CLOTH_THEMES: { id: ClothTheme; label: string; swatch: string }[] = [
-  { id: 'forest', label: 'Forest Linen', swatch: '#224739' },
-  { id: 'slate', label: 'Slate Blue', swatch: '#47657A' },
-  { id: 'cobalt', label: 'Deep Indigo', swatch: '#2B3A55' },
-  { id: 'plum', label: 'Oxblood Plum', swatch: '#4A2E38' },
-  { id: 'graphite', label: 'Charcoal Cloth', swatch: '#34383B' },
-  { id: 'stone', label: 'Ash Linen', swatch: '#706E67' },
+  { id: 'forest', label: 'Forest Linen', swatch: '#2E4A3D' },
+  { id: 'slate', label: 'Slate Blue', swatch: '#2C3E50' },
+  { id: 'cobalt', label: 'Archival Navy', swatch: '#111928' },
+  { id: 'plum', label: 'Terracotta Spine', swatch: '#8C5A48' },
+  { id: 'graphite', label: 'Charcoal Cloth', swatch: '#4A5568' },
+  { id: 'stone', label: 'Olive Buckram', swatch: '#556B2F' },
 ];

@@ -21,7 +21,6 @@ import {
   DELIVERY_METHOD_LABELS,
   genresForCategory,
   STUDY_SEMESTERS,
-  STUDY_STAGE_OPTIONS,
 } from '../utils/storage';
 import { BookCover } from './BookCover';
 
@@ -44,7 +43,7 @@ export function PostBookModal({
   editingBook,
   profile,
   categories,
-  defaultBorrowDays = DEFAULT_BORROW_DAYS,
+  defaultBorrowDays = 30,
   requireApproval = false,
   onClose,
   onSaveBook,
@@ -52,9 +51,6 @@ export function PostBookModal({
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
   const [category, setCategory] = useState<BookCategory>('academic');
-  const [studyStage, setStudyStage] = useState<StudyStage>(
-    profile.studyStage ?? 'undergrad_19_21'
-  );
   const [genre, setGenre] = useState('Computer Science');
   const [semester, setSemester] = useState(STUDY_SEMESTERS[1]);
   const [courseCode, setCourseCode] = useState('');
@@ -89,7 +85,6 @@ export function PostBookModal({
       setTitle(editingBook.title);
       setAuthor(editingBook.author);
       setCategory(editingBook.category);
-      setStudyStage(editingBook.studyStage ?? profile.studyStage ?? 'undergrad_19_21');
       setGenre(editingBook.genre);
       setSemester(editingBook.semester || STUDY_SEMESTERS[1]);
       setCourseCode(editingBook.courseCode || '');
@@ -112,7 +107,6 @@ export function PostBookModal({
       setTitle('');
       setAuthor('');
       setCategory('academic');
-      setStudyStage(profile.studyStage ?? 'undergrad_19_21');
       setGenre('Computer Science');
       setSemester(STUDY_SEMESTERS[1]);
       setCourseCode('');
@@ -199,7 +193,7 @@ export function PostBookModal({
           lng: Number(pos.coords.longitude.toFixed(5)),
           label: neighborhood.trim() || profile.neighborhood,
         });
-        setGpsStatus('Pickup GPS pinned for distance & ₹5/10km delivery pricing.');
+        setGpsStatus('Pickup location pinned for campus handover.');
       },
       () => {
         setGpsStatus('Location denied. Default campus location will be used.');
@@ -227,7 +221,7 @@ export function PostBookModal({
           title: title.trim(),
           author: author.trim(),
           category,
-          studyStage,
+          studyStage: 'college_17_23' as StudyStage,
           genre,
           semester: category === 'academic' ? semester : undefined,
           courseCode: category === 'academic' ? courseCode.trim() || undefined : undefined,
@@ -274,11 +268,13 @@ export function PostBookModal({
               id="post-book-title"
               className="font-display text-xl font-normal text-ink"
             >
-              {editingBook ? 'Edit book listing' : 'Give a book (₹0 listing)'}
+              {editingBook ? 'Edit book listing' : 'Share a book'}
             </h2>
             <p className="text-xs text-ink-muted">
-              Students only pay ₹5 per 10 km for delivery—no charge for the book.
-              {requireApproval ? ' New uploads require admin approval before appearing.' : ''}
+              List a textbook or read from your shelf for classmates to borrow, swap, or keep.
+              {requireApproval
+                ? ' Books go to admin approval first and appear in Explore only once approved.'
+                : ''}
             </p>
           </div>
           <button
@@ -439,27 +435,6 @@ export function PostBookModal({
                 </select>
               </div>
 
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="book-stage-select"
-                  className="mb-1 block text-xs font-medium text-ink"
-                >
-                  Student age / study stage
-                </label>
-                <select
-                  id="book-stage-select"
-                  value={studyStage}
-                  onChange={(e) => setStudyStage(e.target.value as StudyStage)}
-                  className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest"
-                >
-                  {STUDY_STAGE_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
               {category === 'academic' && (
                 <>
                   <div>
@@ -560,7 +535,7 @@ export function PostBookModal({
                   <option value="both">Swap or borrow &amp; return</option>
                   <option value="exchange">1-for-1 swap only</option>
                   <option value="borrow">Borrow &amp; return only</option>
-                  <option value="donate">Donate for free (₹0)</option>
+                  <option value="donate">Donate to a classmate</option>
                 </select>
               </div>
 
@@ -748,9 +723,13 @@ export function PostBookModal({
                 className="rounded-md bg-forest px-5 py-2 text-sm font-medium text-white cursor-pointer hover:bg-forest-hover disabled:opacity-60 whitespace-nowrap"
               >
                 {submitting
-                  ? 'Saving…'
+                  ? 'Submitting…'
                   : editingBook
-                  ? 'Save changes'
+                  ? requireApproval
+                    ? 'Save & re-submit for approval'
+                    : 'Save changes'
+                  : requireApproval
+                  ? 'Submit for approval'
                   : 'Publish book'}
               </button>
             </div>

@@ -4,7 +4,6 @@ import { BookCategory, StudyStage, UserProfile, WantedBook } from '../types';
 import {
   STUDY_SEMESTERS,
   STUDY_STAGE_LABELS,
-  STUDY_STAGE_OPTIONS,
   formatMonthDay,
   genresForCategory,
 } from '../utils/storage';
@@ -44,11 +43,8 @@ export default function WantedBoard({
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
   const [category, setCategory] = useState<BookCategory>('academic');
-  const [studyStage, setStudyStage] = useState<StudyStage>(
-    currentUser?.studyStage ?? 'undergrad_19_21'
-  );
   const [subject, setSubject] = useState('Computer Science');
-  const [semester, setSemester] = useState('Sem 3');
+  const [semester, setSemester] = useState(STUDY_SEMESTERS[1]);
   const [urgency, setUrgency] = useState<WantedBook['urgency']>('this_month');
   const [note, setNote] = useState('');
 
@@ -63,7 +59,6 @@ export default function WantedBoard({
     const q = query.trim().toLowerCase();
     return wantedBooks.filter((w) => {
       if (categoryFilter !== 'all' && w.category !== categoryFilter) return false;
-      if (stageFilter !== 'all' && w.studyStage !== stageFilter) return false;
       if (urgencyFilter !== 'all' && w.urgency !== urgencyFilter) return false;
       if (!q) return true;
       return (
@@ -74,14 +69,13 @@ export default function WantedBoard({
         w.requesterNeighborhood.toLowerCase().includes(q)
       );
     });
-  }, [wantedBooks, query, categoryFilter, stageFilter, urgencyFilter]);
+  }, [wantedBooks, query, categoryFilter, urgencyFilter]);
 
   const openPostForm = () => {
     if (!currentUser) {
       onRequireAuth();
       return;
     }
-    setStudyStage(currentUser.studyStage);
     setFormError(null);
     setShowPostForm(true);
   };
@@ -99,7 +93,7 @@ export default function WantedBoard({
         title: title.trim(),
         author: author.trim() || 'Any edition',
         category,
-        studyStage,
+        studyStage: 'college_17_23' as StudyStage,
         subject: subject || subjectOptions[0] || 'General',
         semester: category === 'academic' ? semester : undefined,
         urgency,
@@ -153,7 +147,7 @@ export default function WantedBoard({
             Student Request Board
           </p>
           <p className="mt-1 max-w-2xl text-sm text-ink-muted">
-            Post a textbook, exam guide, or novel you need urgently. Students with a spare copy can message you directly to arrange pickup or ₹5/10 km delivery.
+            Post a textbook, exam guide, or novel you are looking for. Fellow classmates with a spare copy can reach out directly to arrange a borrow, swap, or campus handover.
           </p>
         </div>
         <button
@@ -192,20 +186,6 @@ export default function WantedBoard({
             <option value="all">All categories</option>
             <option value="academic">Academic &amp; Study</option>
             <option value="non_academic">Non-Academic</option>
-          </select>
-
-          <select
-            aria-label="Filter wanted books by study stage"
-            value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value as 'all' | StudyStage)}
-            className="h-10 rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest focus:outline-none"
-          >
-            <option value="all">All stages (16–25)</option>
-            {STUDY_STAGE_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.shortLabel}
-              </option>
-            ))}
           </select>
 
           <select
@@ -402,23 +382,7 @@ export default function WantedBoard({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-medium text-ink">
-                    Study stage
-                  </label>
-                  <select
-                    value={studyStage}
-                    onChange={(e) => setStudyStage(e.target.value as StudyStage)}
-                    className="mt-1 h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest focus:outline-none"
-                  >
-                    {STUDY_STAGE_OPTIONS.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div className="grid grid-cols-1 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-ink">
                     Subject / Genre

@@ -49,7 +49,7 @@ export const api = {
 
   register: (payload: {
     name: string;
-    rollNumber: string;
+    rollNumber?: string;
     email: string;
     password: string;
     department: string;
@@ -83,7 +83,7 @@ export const api = {
       { method: 'POST' }
     ),
 
-  login: (payload: { email: string; password: string }) =>
+  login: (payload: { email: string; password: string; requireRole?: 'admin' }) =>
     requestJson<BootstrapPayload & { token: string }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify(payload),

@@ -25,6 +25,7 @@ import {
   PlatformSettings,
 } from '../types';
 import {
+  DELIVERY_METHOD_LABELS,
   DELIVERY_STAGE_LABELS,
   formatInr,
   formatShortDate,
@@ -77,7 +78,7 @@ const ADMIN_TABS: { id: AdminTab; label: string; icon: React.ComponentType<{ cla
   { id: 'students', label: 'Students', icon: Users },
   { id: 'books', label: 'Books', icon: BookOpen },
   { id: 'categories', label: 'Categories', icon: FolderPlus },
-  { id: 'orders', label: 'Orders', icon: Truck },
+  { id: 'orders', label: 'Deliveries', icon: Truck },
   { id: 'fines', label: 'Fines', icon: AlertTriangle },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
@@ -112,8 +113,9 @@ export function AdminDashboardView({
   const [catGroup, setCatGroup] = useState<BookCategory>('academic');
   const [catDesc, setCatDesc] = useState('');
 
-  // Order partner edits
+  // Delivery partner & dispatch note edits
   const [partnerDrafts, setPartnerDrafts] = useState<Record<string, string>>({});
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
 
   // Settings form
   const [formSettings, setFormSettings] = useState<PlatformSettings>(settings);
@@ -284,13 +286,18 @@ export function AdminDashboardView({
               </p>
             </div>
             <div className="rounded-md border border-line bg-surface p-5">
-              <p className="font-mono text-xs uppercase text-ink-subtle">Active Orders</p>
+              <p className="font-mono text-xs uppercase text-ink-subtle">Active Deliveries</p>
               <p className="mt-2 font-display text-3xl font-semibold text-ink tabular-nums">
                 {activeOrdersCount}
               </p>
-              <p className="mt-1 text-xs text-crimson">
-                {overdueOrdersCount} overdue now
+              <p className="mt-1 text-xs text-ink-muted">
+                Campus handovers in progress
               </p>
+              {overdueOrdersCount > 0 && (
+                <p className="mt-0.5 text-xs text-crimson">
+                  {overdueOrdersCount} overdue now
+                </p>
+              )}
             </div>
             <div className="rounded-md border border-line bg-surface p-5">
               <p className="font-mono text-xs uppercase text-ink-subtle">Open Fines</p>
@@ -666,106 +673,160 @@ export function AdminDashboardView({
         </div>
       )}
 
-      {/* ORDERS */}
+      {/* DELIVERIES */}
       {tab === 'orders' && (
-        <div className="mt-6 overflow-x-auto rounded-md border border-line bg-surface">
-          <table className="w-full min-w-[820px] text-left text-xs">
-            <thead className="border-b border-line bg-surface-muted font-mono uppercase text-[11px] text-ink-subtle">
-              <tr>
-                <th className="px-4 py-3 font-medium">Order / Book</th>
-                <th className="px-4 py-3 font-medium">Parties</th>
-                <th className="px-4 py-3 font-medium">Due / Late</th>
-                <th className="px-4 py-3 font-medium">Delivery Partner</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium text-right">Update</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {admin.allOrders.map((o) => {
-                const draftPartner = partnerDrafts[o.id] ?? o.deliveryPartner ?? '';
-                return (
-                  <tr key={o.id} className="hover:bg-surface-muted/50">
-                    <td className="px-4 py-3">
-                      <p className="font-mono text-[11px] text-forest">{o.trackingCode}</p>
-                      <p className="font-semibold text-ink">{o.bookTitle}</p>
-                    </td>
-                    <td className="px-4 py-3 text-ink-muted">
-                      <p>From: {o.lenderName}</p>
-                      <p>To: {o.borrowerName}</p>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[11px]">
-                      <p className="text-ink-muted">{formatShortDate(o.dueDate)}</p>
-                      {o.lateDays > 0 && (
-                        <p className="text-crimson font-semibold">
-                          {o.lateDays}d late · {formatInr(o.fineAmountInr)}
+        <div className="mt-6 space-y-4">
+          <div className="flex flex-col gap-2 rounded-md border border-forest/25 bg-forest-soft/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-xs font-semibold text-forest">
+                Campus delivery dispatch &amp; volunteer coordination
+              </p>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                Assign a student volunteer or campus runner, update delivery status, and add dispatch notes.
+              </p>
+            </div>
+            <span className="shrink-0 font-mono text-xs font-semibold text-forest">
+              {admin.allOrders.length} total
+            </span>
+          </div>
+
+          <div className="overflow-x-auto rounded-md border border-line bg-surface">
+            <table className="w-full min-w-[920px] text-left text-xs">
+              <thead className="border-b border-line bg-surface-muted font-mono uppercase text-[11px] text-ink-subtle">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Tracking / Book</th>
+                  <th className="px-4 py-3 font-medium">From → To &amp; Contact</th>
+                  <th className="px-4 py-3 font-medium">Method / Route</th>
+                  <th className="px-4 py-3 font-medium">Due / Late</th>
+                  <th className="px-4 py-3 font-medium">Volunteer / Dispatch Note</th>
+                  <th className="px-4 py-3 font-medium text-right">Stage &amp; Update</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {admin.allOrders.map((o) => {
+                  const draftPartner = partnerDrafts[o.id] ?? o.deliveryPartner ?? '';
+                  const draftNote = noteDrafts[o.id] ?? '';
+                  return (
+                    <tr key={o.id} className="align-top hover:bg-surface-muted/50">
+                      <td className="px-4 py-3">
+                        <p className="font-mono text-[11px] text-forest">{o.trackingCode}</p>
+                        <p className="font-semibold text-ink">{o.bookTitle}</p>
+                        <p className="mt-0.5 font-mono text-[10px] text-ink-subtle">
+                          OTP: {o.handoverOtp} / Return: {o.returnOtp}
                         </p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <input
-                        type="text"
-                        value={draftPartner}
-                        onChange={(e) =>
-                          setPartnerDrafts((prev) => ({ ...prev, [o.id]: e.target.value }))
-                        }
-                        placeholder="Assign partner"
-                        className="w-36 rounded-md border border-line bg-surface px-2 py-1 text-xs text-ink focus:border-forest focus:outline-none"
-                      />
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-ink-muted">
-                      {DELIVERY_STAGE_LABELS[o.stage]}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <select
-                          value={o.stage}
-                          onChange={async (e) => {
-                            try {
-                              await onUpdateOrder(o.id, {
-                                nextStage: e.target.value as DeliveryStage,
-                                deliveryPartner: draftPartner,
-                              });
-                              flash(`Order ${o.trackingCode} updated.`);
-                            } catch (err) {
-                              flash(err instanceof Error ? err.message : 'Update failed.', true);
-                            }
-                          }}
-                          className="rounded-md border border-line bg-surface px-2 py-1 text-xs text-ink focus:border-forest focus:outline-none"
-                        >
-                          {(Object.keys(DELIVERY_STAGE_LABELS) as DeliveryStage[]).map((st) => (
-                            <option key={st} value={st}>
-                              {DELIVERY_STAGE_LABELS[st]}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              await onUpdateOrder(o.id, { deliveryPartner: draftPartner });
-                              flash(`Saved partner for ${o.trackingCode}.`);
-                            } catch (err) {
-                              flash(err instanceof Error ? err.message : 'Save failed.', true);
-                            }
-                          }}
-                          className="rounded-md border border-forest/40 px-2 py-1 text-[11px] font-medium text-forest cursor-pointer hover:bg-forest-soft"
-                        >
-                          Save
-                        </button>
-                      </div>
+                      </td>
+                      <td className="px-4 py-3 text-ink-muted">
+                        <p>
+                          <span className="font-medium text-ink">{o.lenderName}</span> →{' '}
+                          <span className="font-medium text-ink">{o.borrowerName}</span>
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-ink-subtle">{o.deliveryAddress}</p>
+                        {o.recipientPhone && (
+                          <p className="mt-0.5 font-mono text-[10px] text-ink-subtle">
+                            Tel: {o.recipientPhone}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="text-ink-muted">{DELIVERY_METHOD_LABELS[o.deliveryMethod]}</p>
+                        <p className="mt-0.5 font-mono text-[11px] text-ink-subtle">
+                          {o.distanceKm.toFixed(1)} km route
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[11px]">
+                        <p className="text-ink-muted">{formatShortDate(o.dueDate)}</p>
+                        {o.lateDays > 0 && (
+                          <p className="text-crimson font-semibold">
+                            {o.lateDays}d late · {formatInr(o.fineAmountInr)}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 space-y-1.5">
+                        <input
+                          type="text"
+                          value={draftPartner}
+                          onChange={(e) =>
+                            setPartnerDrafts((prev) => ({ ...prev, [o.id]: e.target.value }))
+                          }
+                          placeholder="Assign volunteer / runner"
+                          aria-label={`Volunteer for ${o.trackingCode}`}
+                          className="w-44 rounded-md border border-line bg-surface px-2 py-1 text-xs text-ink focus:border-forest focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={draftNote}
+                          onChange={(e) =>
+                            setNoteDrafts((prev) => ({ ...prev, [o.id]: e.target.value }))
+                          }
+                          placeholder="Optional dispatch note"
+                          aria-label={`Dispatch note for ${o.trackingCode}`}
+                          className="w-44 rounded-md border border-line bg-surface px-2 py-1 text-xs text-ink focus:border-forest focus:outline-none"
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex flex-col items-end gap-1.5">
+                          <span className="font-mono text-[10px] uppercase text-ink-subtle">
+                            {DELIVERY_STAGE_LABELS[o.stage]}
+                          </span>
+                          <div className="inline-flex items-center gap-1.5">
+                            <select
+                              value={o.stage}
+                              onChange={async (e) => {
+                                try {
+                                  await onUpdateOrder(o.id, {
+                                    nextStage: e.target.value as DeliveryStage,
+                                    deliveryPartner: draftPartner,
+                                    note: draftNote.trim() || undefined,
+                                  });
+                                  setNoteDrafts((prev) => ({ ...prev, [o.id]: '' }));
+                                  flash(`Delivery ${o.trackingCode} updated.`);
+                                } catch (err) {
+                                  flash(err instanceof Error ? err.message : 'Update failed.', true);
+                                }
+                              }}
+                              aria-label={`Stage for ${o.trackingCode}`}
+                              className="rounded-md border border-line bg-surface px-2 py-1 text-xs text-ink focus:border-forest focus:outline-none"
+                            >
+                              {(Object.keys(DELIVERY_STAGE_LABELS) as DeliveryStage[]).map((st) => (
+                                <option key={st} value={st}>
+                                  {DELIVERY_STAGE_LABELS[st]}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await onUpdateOrder(o.id, {
+                                    deliveryPartner: draftPartner,
+                                    note: draftNote.trim() || undefined,
+                                  });
+                                  setNoteDrafts((prev) => ({ ...prev, [o.id]: '' }));
+                                  flash(`Saved delivery update for ${o.trackingCode}.`);
+                                } catch (err) {
+                                  flash(err instanceof Error ? err.message : 'Save failed.', true);
+                                }
+                              }}
+                              className="rounded-md border border-forest/40 px-2.5 py-1 text-[11px] font-medium text-forest cursor-pointer hover:bg-forest-soft"
+                            >
+                              Save
+                            </button>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {admin.allOrders.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-ink-subtle">
+                      No campus deliveries logged yet.
                     </td>
                   </tr>
-                );
-              })}
-              {admin.allOrders.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-ink-subtle">
-                    No delivery orders logged yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -962,24 +1023,19 @@ export function AdminDashboardView({
               </div>
             </label>
 
-            <label className="flex items-start gap-3 cursor-pointer">
+            <label className="flex items-start gap-3">
               <input
                 type="checkbox"
-                checked={formSettings.requireBookApproval}
-                onChange={(e) =>
-                  setFormSettings((s) => ({
-                    ...s,
-                    requireBookApproval: e.target.checked,
-                  }))
-                }
-                className="mt-1 accent-forest"
+                checked
+                disabled
+                className="mt-1 accent-forest opacity-80"
               />
               <div>
                 <p className="text-sm font-medium text-ink">
-                  Require admin approval before uploaded books go live
+                  Admin approval required for all student book uploads (always enabled)
                 </p>
                 <p className="text-xs text-ink-muted">
-                  New student book uploads enter a pending queue until approved here.
+                  New and edited student books stay hidden from Explore and cannot be added to cart or requested until approved in the Books tab.
                 </p>
               </div>
             </label>

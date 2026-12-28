@@ -1,18 +1,15 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Bookmark, LocateFixed, MessageSquare, ShoppingBag, Star, X } from 'lucide-react';
+import { Bookmark, LocateFixed, MessageSquare, Star, X } from 'lucide-react';
 import {
   Book,
   DeliveryMethod,
   GeoPoint,
-  PlatformSettings,
   RequestType,
   UserProfile,
 } from '../types';
 import {
-  calculateDeliveryFeeInr,
   calculateDistanceKm,
   DELIVERY_METHOD_LABELS,
-  formatInr,
   SAFE_CAMPUS_SPOTS,
   STUDY_STAGE_LABELS,
 } from '../utils/storage';
@@ -22,14 +19,8 @@ interface BookDetailModalProps {
   book: Book | null;
   myAvailableBooks: Book[];
   profile: UserProfile | null;
-  settings: PlatformSettings;
   isSaved: boolean;
   onToggleSave: (bookId: string) => Promise<void>;
-  onAddToCart: (payload: {
-    bookId: string;
-    mode: 'borrow' | 'exchange' | 'donate';
-    offeredBookId?: string;
-  }) => Promise<void>;
   onClose: () => void;
   onRequireAuth: (message: string) => void;
   onMessageOwner: (ownerId: string) => void;
@@ -60,10 +51,8 @@ export function BookDetailModal({
   book,
   myAvailableBooks,
   profile,
-  settings,
   isSaved,
   onToggleSave,
-  onAddToCart,
   onClose,
   onRequireAuth,
   onMessageOwner,
@@ -83,7 +72,6 @@ export function BookDetailModal({
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [addingToCart, setAddingToCart] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -127,14 +115,11 @@ export function BookDetailModal({
   if (!book) return null;
 
   const isOwnBook = Boolean(profile && book.ownerId === profile.id);
-  const isInCart = Boolean(profile?.cart?.some((c) => c.bookId === book.id));
   const canExchange =
     (book.mode === 'exchange' || book.mode === 'both') &&
     myAvailableBooks.length > 0;
   const canBorrow = book.mode === 'borrow' || book.mode === 'both';
   const canDonate = book.mode === 'donate';
-
-  const deliveryFeeInr = calculateDeliveryFeeInr(distanceKm, deliveryMethod);
 
   const handleMethodChange = (method: DeliveryMethod) => {
     setDeliveryMethod(method);
@@ -397,42 +382,59 @@ export function BookDetailModal({
               {book.conditionNotes}
             </div>
 
-            {/* Pricing Breakdown (₹0 Book + ₹5/10km delivery) */}
+            {/* Campus Exchange Details */}
             <div className="rounded-md border border-line bg-paper p-4">
               <div className="flex items-baseline justify-between text-xs text-ink-muted">
-                <span>Book price (student exchange)</span>
-                <span className="font-mono font-medium tabular-nums text-forest">
-                  ₹0
+                <span>Exchange type</span>
+                <span className="font-medium text-ink">
+                  {book.mode === 'donate'
+                    ? 'Community donation'
+                    : book.mode === 'exchange'
+                    ? 'Direct book swap'
+                    : book.mode === 'borrow'
+                    ? 'Semester borrow'
+                    : 'Borrow or swap'}
                 </span>
               </div>
               <div className="mt-2 flex items-baseline justify-between text-xs text-ink-muted">
-                <span>
-                  Delivery fee{' '}
-                  {deliveryMethod === 'pickup'
-                    ? '(Direct campus handover)'
-                    : `(${distanceKm.toFixed(1)} km · ₹5 per 10 km)`}
-                </span>
+                <span>Suggested loan window</span>
                 <span className="font-mono font-medium tabular-nums text-ink">
-                  {formatInr(deliveryFeeInr)}
+                  {book.returnDays} days from handover
                 </span>
               </div>
-              <div className="mt-2.5 flex items-baseline justify-between border-t border-line pt-2.5 text-sm font-semibold text-ink">
-                <span>Total to pay</span>
-                <span className="font-mono tabular-nums text-forest">
-                  {formatInr(deliveryFeeInr)}
+              <div className="mt-2 flex items-baseline justify-between text-xs text-ink-muted">
+                <span>Campus coordination</span>
+                <span className="font-medium text-forest">
+                  OTP-verified handover
                 </span>
               </div>
             </div>
 
             <div className="pt-1">
               {isOwnBook ? (
-                <button
-                  type="button"
-                  onClick={() => onEditOwnBook(book)}
-                  className="rounded-md bg-forest px-5 py-2.5 text-sm font-medium text-white cursor-pointer hover:bg-forest-hover"
-                >
-                  Edit this listing
-                </button>
+                <div className="space-y-3">
+                  {book.approvalStatus === 'pending' && (
+                    <div className="rounded-md border border-amber-ink/30 bg-amber-soft px-4 py-3 text-xs text-amber-ink">
+                      Pending admin approval. Other students cannot view or request this book until an admin approves it.
+                    </div>
+                  )}
+                  {book.approvalStatus === 'rejected' && (
+                    <div className="rounded-md border border-crimson/30 bg-crimson-soft px-4 py-3 text-xs text-crimson">
+                      Listing rejected{book.rejectionReason ? `: ${book.rejectionReason}` : '.'} Edit this listing to submit it for admin approval again.
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onEditOwnBook(book)}
+                    className="rounded-md bg-forest px-5 py-2.5 text-sm font-medium text-white cursor-pointer hover:bg-forest-hover"
+                  >
+                    Edit this listing
+                  </button>
+                </div>
+              ) : book.approvalStatus !== 'approved' ? (
+                <div className="rounded-md border border-amber-ink/30 bg-amber-soft p-4 text-sm text-amber-ink">
+                  This book is waiting for admin approval and cannot be requested yet.
+                </div>
               ) : book.status !== 'available' ? (
                 <div className="rounded-md border border-line bg-paper p-4 text-sm text-ink-muted">
                   This book is currently out with another student. Once its return is
@@ -440,21 +442,9 @@ export function BookDetailModal({
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} className="space-y-4">
-                  <div className="rounded-md border border-line bg-surface-muted px-3.5 py-2.5 text-[11px] text-ink-muted">
-                    {canDonate ? (
-                      <>
-                        <strong className="text-forest">Free Donation:</strong> This copy is given away for ₹0 book cost (no return required).
-                      </>
-                    ) : (
-                      <>
-                        <strong className="text-ink">Borrowing policy:</strong> Due date is <strong className="text-ink">{settings.defaultBorrowDays} days after delivery</strong>. Late fine is <strong className="text-ink">₹{settings.fineRatePerDay}/day</strong>.
-                      </>
-                    )}
-                  </div>
-
                   {canDonate ? (
                     <div className="rounded-md border border-forest/30 bg-forest-soft px-3.5 py-2 text-xs font-medium text-forest">
-                      Claiming free donated copy
+                      Requesting this donated copy from a fellow student
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-2 rounded-lg bg-surface-muted p-1">
@@ -468,7 +458,7 @@ export function BookDetailModal({
                             : 'text-ink-muted hover:text-ink'
                         } ${!canBorrow ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'}`}
                       >
-                        Borrow &amp; Return ({settings.defaultBorrowDays}d)
+                        Take &amp; Return ({book.returnDays}d)
                       </button>
                       <button
                         type="button"
@@ -531,13 +521,6 @@ export function BookDetailModal({
                           }`}
                         >
                           {DELIVERY_METHOD_LABELS[method]}
-                          <span className="mt-0.5 block font-mono text-[11px] tabular-nums opacity-80">
-                            {method === 'pickup'
-                              ? '₹0'
-                              : formatInr(
-                                  calculateDeliveryFeeInr(distanceKm, method)
-                                )}
-                          </span>
                         </button>
                       ))}
                     </div>
@@ -572,12 +555,9 @@ export function BookDetailModal({
                         onChange={(e) => setDistanceKm(Number(e.target.value))}
                         className="w-full accent-forest"
                       />
-                      <div className="flex justify-between font-mono text-[10px] tabular-nums text-ink-subtle">
-                        <span>1–10 km: ₹5</span>
-                        <span>11–20 km: ₹10</span>
-                        <span>21–30 km: ₹15</span>
-                        <span>31–40 km: ₹20</span>
-                      </div>
+                      <p className="text-[11px] text-ink-muted">
+                        Helps campus coordinators plan the quickest pickup and drop-off route.
+                      </p>
                       {gpsStatus && (
                         <p className="text-[11px] text-ink-muted">{gpsStatus}</p>
                       )}
@@ -699,37 +679,6 @@ export function BookDetailModal({
                       Cancel
                     </button>
                     <button
-                      type="button"
-                      disabled={addingToCart || isInCart}
-                      onClick={async () => {
-                        if (!profile) {
-                          onRequireAuth('Sign in to add books to your borrowing cart.');
-                          return;
-                        }
-                        if (requestType === 'exchange' && !offeredBookId) {
-                          setError('Select one of your books to offer in exchange.');
-                          return;
-                        }
-                        setAddingToCart(true);
-                        setError('');
-                        try {
-                          await onAddToCart({
-                            bookId: book.id,
-                            mode: requestType,
-                            offeredBookId: requestType === 'exchange' ? offeredBookId : undefined,
-                          });
-                        } catch (err) {
-                          setError(err instanceof Error ? err.message : 'Could not add to cart.');
-                        } finally {
-                          setAddingToCart(false);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-forest px-4 py-2.5 text-sm font-medium text-forest cursor-pointer hover:bg-forest-soft disabled:cursor-default disabled:opacity-60 whitespace-nowrap"
-                    >
-                      <ShoppingBag className="h-4 w-4" />
-                      {isInCart ? 'In Cart' : addingToCart ? 'Adding…' : 'Add to Cart'}
-                    </button>
-                    <button
                       type="submit"
                       disabled={submitting}
                       className="rounded-md bg-forest px-5 py-2.5 text-sm font-medium text-white cursor-pointer hover:bg-forest-hover disabled:opacity-60 whitespace-nowrap"
@@ -738,9 +687,7 @@ export function BookDetailModal({
                         ? 'Sending…'
                         : !profile
                         ? 'Sign in to take book'
-                        : canDonate
-                        ? `Claim donation · ${formatInr(deliveryFeeInr)}`
-                        : `Request now · ${formatInr(deliveryFeeInr)}`}
+                        : 'Send book request'}
                     </button>
                   </div>
                 </form>

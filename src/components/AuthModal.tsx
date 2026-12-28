@@ -1,13 +1,9 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Eye, EyeOff, MailCheck, Shield, X } from 'lucide-react';
+import { Eye, EyeOff, Shield, X } from 'lucide-react';
 import { PlatformSettings, StudyStage } from '../types';
-import {
-  DEPARTMENTS,
-  STUDY_SEMESTERS,
-  STUDY_STAGE_OPTIONS,
-} from '../utils/storage';
+import { DEPARTMENTS, STUDY_SEMESTERS } from '../utils/storage';
 
-type AuthMode = 'login' | 'register' | 'verify_otp' | 'setup_admin';
+export type AuthMode = 'login' | 'register' | 'admin';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -15,9 +11,12 @@ interface AuthModalProps {
   contextMessage?: string | null;
   hasAdmin: boolean;
   settings: PlatformSettings;
-  pendingOtpPreview?: string | null;
   onClose: () => void;
-  onLogin: (payload: { email: string; password: string }) => Promise<void>;
+  onLogin: (payload: {
+    email: string;
+    password: string;
+    requireRole?: 'admin';
+  }) => Promise<void>;
   onRegister: (payload: {
     name: string;
     rollNumber: string;
@@ -28,14 +27,12 @@ interface AuthModalProps {
     studyStage: StudyStage;
     neighborhood: string;
     city: string;
-  }) => Promise<{ verificationOtpPreview?: string }>;
+  }) => Promise<void>;
   onSetupAdmin: (payload: {
     name: string;
     email: string;
     password: string;
   }) => Promise<void>;
-  onVerifyEmail: (otp: string) => Promise<void>;
-  onResendOtp: () => Promise<{ verificationOtpPreview?: string }>;
 }
 
 export function AuthModal({
@@ -44,13 +41,10 @@ export function AuthModal({
   contextMessage,
   hasAdmin,
   settings,
-  pendingOtpPreview,
   onClose,
   onLogin,
   onRegister,
   onSetupAdmin,
-  onVerifyEmail,
-  onResendOtp,
 }: AuthModalProps) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [name, setName] = useState('');
@@ -60,27 +54,18 @@ export function AuthModal({
   const [showPassword, setShowPassword] = useState(false);
   const [department, setDepartment] = useState(DEPARTMENTS[0]);
   const [year, setYear] = useState(STUDY_SEMESTERS[1]);
-  const [studyStage, setStudyStage] = useState<StudyStage>('undergrad_19_21');
   const [neighborhood, setNeighborhood] = useState('');
   const [city, setCity] = useState('');
-  const [otpInput, setOtpInput] = useState('');
-  const [otpPreview, setOtpPreview] = useState<string | null>(
-    pendingOtpPreview ?? null
-  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
     setMode(initialMode);
     setError('');
-    setInfo('');
     setPassword('');
-    setOtpInput('');
-    setOtpPreview(pendingOtpPreview ?? null);
     setShowPassword(false);
-  }, [isOpen, initialMode, pendingOtpPreview]);
+  }, [isOpen, initialMode]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -93,31 +78,17 @@ export function AuthModal({
 
   if (!isOpen) return null;
 
+  const isAdminSetup = mode === 'admin' && !hasAdmin;
+  const isAdminLogin = mode === 'admin' && hasAdmin;
+  const allowedDomain = settings.allowedEmailDomain || 'bvrit.ac.in';
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    setInfo('');
 
-    if (mode === 'verify_otp') {
-      const cleaned = otpInput.replace(/\D/g, '');
-      if (cleaned.length !== 6) {
-        setError('Enter the 6-digit email verification code.');
-        return;
-      }
-      setSubmitting(true);
-      try {
-        await onVerifyEmail(cleaned);
-        onClose();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Invalid verification code.');
-      } finally {
-        setSubmitting(false);
-      }
-      return;
-    }
-
-    if (!email.trim() || !password) {
-      setError('Please enter your email and password.');
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !password) {
+      setError('Please enter your college email and password.');
       return;
     }
 
@@ -126,15 +97,15 @@ export function AuthModal({
         setError('Please enter your full name.');
         return;
       }
-      if (!rollNumber.trim() || rollNumber.trim().length < 3) {
+      if (rollNumber.trim().length < 4) {
         setError('Please enter your college roll number.');
         return;
       }
       if (
         settings.enforceEmailDomain &&
-        !email.trim().toLowerCase().endsWith(`@${settings.allowedEmailDomain.toLowerCase()}`)
+        !trimmedEmail.endsWith(`@${allowedDomain.toLowerCase()}`)
       ) {
-        setError(`Use your official @${settings.allowedEmailDomain} college email.`);
+        setError(`Only students from the same college (@${allowedDomain}) can register.`);
         return;
       }
       if (password.length < 8) {
@@ -143,7 +114,7 @@ export function AuthModal({
       }
     }
 
-    if (mode === 'setup_admin') {
+    if (isAdminSetup) {
       if (name.trim().length < 2) {
         setError('Enter the administrator name.');
         return;
@@ -157,27 +128,35 @@ export function AuthModal({
     setSubmitting(true);
     try {
       if (mode === 'login') {
-        await onLogin({ email: email.trim(), password });
+        await onLogin({ email: trimmedEmail, password });
         onClose();
-      } else if (mode === 'setup_admin') {
-        await onSetupAdmin({ name: name.trim(), email: email.trim(), password });
+      } else if (isAdminSetup) {
+        await onSetupAdmin({
+          name: name.trim(),
+          email: trimmedEmail,
+          password,
+        });
+        onClose();
+      } else if (isAdminLogin) {
+        await onLogin({
+          email: trimmedEmail,
+          password,
+          requireRole: 'admin',
+        });
         onClose();
       } else {
-        const res = await onRegister({
+        await onRegister({
           name: name.trim(),
           rollNumber: rollNumber.trim().toUpperCase(),
-          email: email.trim(),
+          email: trimmedEmail,
           password,
           department,
           year,
-          studyStage,
+          studyStage: 'college_17_23',
           neighborhood: neighborhood.trim() || 'Main Campus',
           city: city.trim() || 'Hyderabad',
         });
-        setOtpPreview(res.verificationOtpPreview ?? null);
-        setOtpInput('');
-        setMode('verify_otp');
-        setInfo('Account created! Enter the 6-digit OTP to verify your college email.');
+        onClose();
       }
     } catch (err) {
       setError(
@@ -188,26 +167,20 @@ export function AuthModal({
     }
   };
 
-  const handleResend = async () => {
-    setError('');
-    setInfo('');
-    try {
-      const res = await onResendOtp();
-      setOtpPreview(res.verificationOtpPreview ?? null);
-      setInfo('A new 6-digit OTP has been sent to your email log.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not resend OTP.');
-    }
-  };
+  const title = isAdminSetup
+    ? 'Set up Admin account'
+    : isAdminLogin
+    ? 'Admin login'
+    : mode === 'register'
+    ? 'Create student account'
+    : 'Sign in to FolioLoop';
 
-  const title =
-    mode === 'verify_otp'
-      ? 'Verify college email'
-      : mode === 'setup_admin'
-      ? 'Set up Admin account'
-      : mode === 'register'
-      ? 'Create student account'
-      : 'Sign in to FolioLoop';
+  const subtitle = isAdminSetup
+    ? 'One-time setup restricted to the authorized platform owner email only.'
+    : isAdminLogin
+    ? 'Restricted to the authorized platform owner account. Other students cannot sign in here.'
+    : contextMessage ||
+      `${settings.collegeName} · Sign up with your official college email (@${allowedDomain}) and roll number.`;
 
   return (
     <div
@@ -218,7 +191,7 @@ export function AuthModal({
       onClick={onClose}
     >
       <div
-        className="max-h-[92vh] w-full max-w-[480px] overflow-y-auto rounded-lg border border-line bg-surface p-6 shadow-xl sm:p-7"
+        className="max-h-[92vh] w-full max-w-[460px] overflow-y-auto rounded-lg border border-line bg-surface p-6 shadow-xl sm:p-7"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
@@ -229,14 +202,7 @@ export function AuthModal({
             >
               {title}
             </h2>
-            <p className="mt-1 text-xs text-ink-muted">
-              {mode === 'verify_otp'
-                ? `Confirm your official @${settings.allowedEmailDomain} address.`
-                : mode === 'setup_admin'
-                ? 'One-time setup for the college library administrator.'
-                : contextMessage ||
-                  `${settings.collegeName} · Connect, borrow, exchange & track returns.`}
-            </p>
+            <p className="mt-1 text-xs text-ink-muted">{subtitle}</p>
           </div>
           <button
             type="button"
@@ -248,341 +214,250 @@ export function AuthModal({
           </button>
         </div>
 
-        {mode !== 'verify_otp' && (
-          <div
-            role="tablist"
-            aria-label="Authentication mode"
-            className={`mt-5 grid ${!hasAdmin ? 'grid-cols-3' : 'grid-cols-2'} gap-1 rounded-lg bg-surface-muted p-1`}
+        <div
+          role="tablist"
+          aria-label="Authentication mode"
+          className="mt-5 grid grid-cols-3 gap-1 rounded-lg bg-surface-muted p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'login'}
+            onClick={() => {
+              setMode('login');
+              setError('');
+            }}
+            className={`rounded-md py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+              mode === 'login'
+                ? 'bg-surface text-ink shadow-xs'
+                : 'text-ink-muted hover:text-ink'
+            }`}
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'login'}
-              onClick={() => {
-                setMode('login');
-                setError('');
-              }}
-              className={`rounded-md py-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                mode === 'login'
-                  ? 'bg-surface text-ink shadow-xs'
-                  : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              Sign in
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'register'}
-              onClick={() => {
-                setMode('register');
-                setError('');
-              }}
-              className={`rounded-md py-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                mode === 'register'
-                  ? 'bg-surface text-ink shadow-xs'
-                  : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              Register
-            </button>
-            {!hasAdmin && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'setup_admin'}
-                onClick={() => {
-                  setMode('setup_admin');
-                  setError('');
-                }}
-                className={`inline-flex items-center justify-center gap-1 rounded-md py-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                  mode === 'setup_admin'
-                    ? 'bg-surface text-ink shadow-xs'
-                    : 'text-ink-muted hover:text-ink'
-                }`}
-              >
-                <Shield className="h-3 w-3" />
-                Admin Setup
-              </button>
-            )}
-          </div>
-        )}
+            Sign in
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'register'}
+            onClick={() => {
+              setMode('register');
+              setError('');
+            }}
+            className={`rounded-md py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+              mode === 'register'
+                ? 'bg-surface text-ink shadow-xs'
+                : 'text-ink-muted hover:text-ink'
+            }`}
+          >
+            Create account
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'admin'}
+            onClick={() => {
+              setMode('admin');
+              setError('');
+            }}
+            className={`inline-flex items-center justify-center gap-1 rounded-md py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+              mode === 'admin'
+                ? 'bg-surface text-ink shadow-xs'
+                : 'text-ink-muted hover:text-ink'
+            }`}
+          >
+            <Shield className="h-3 w-3" aria-hidden="true" />
+            Admin
+          </button>
+        </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          {mode === 'verify_otp' ? (
-            <div className="space-y-4">
-              <div className="flex items-start gap-3 rounded-md border border-forest/30 bg-forest-soft px-4 py-3 text-xs text-ink">
-                <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-forest" />
-                <div>
-                  <p className="font-semibold text-forest">
-                    Simulated Email OTP Preview
-                  </p>
-                  <p className="mt-0.5 text-ink-muted">
-                    No external SMTP server is configured in this environment. Check your in-app Notification Bell &rarr; Email Log
-                    {otpPreview ? (
-                      <>
-                        {' '}or use code{' '}
-                        <strong className="font-mono text-sm tracking-widest text-ink">
-                          {otpPreview}
-                        </strong>
-                        .
-                      </>
-                    ) : (
-                      '.'
-                    )}
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="auth-otp"
-                  className="mb-1.5 block text-xs font-medium text-ink"
-                >
-                  6-digit verification OTP
-                </label>
-                <input
-                  id="auth-otp"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  required
-                  value={otpInput}
-                  onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="Enter 6-digit code"
-                  className="h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-center font-mono text-lg tracking-[0.35em] text-ink focus:border-forest focus:outline-none"
-                />
-              </div>
-
-              <div className="flex items-center justify-between text-xs">
-                <button
-                  type="button"
-                  onClick={handleResend}
-                  className="font-medium text-forest hover:underline cursor-pointer"
-                >
-                  Resend OTP
-                </button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="text-ink-muted hover:text-ink cursor-pointer"
-                >
-                  Verify later from My Shelf
-                </button>
-              </div>
+          {(mode === 'register' || isAdminSetup) && (
+            <div>
+              <label
+                htmlFor="auth-name"
+                className="mb-1.5 block text-xs font-medium text-ink"
+              >
+                {isAdminSetup ? 'Administrator name' : 'Full name'}
+              </label>
+              <input
+                id="auth-name"
+                type="text"
+                autoComplete="name"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={
+                  isAdminSetup ? 'e.g., Library Coordinator' : 'e.g., Arjun Rao'
+                }
+                className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest focus:outline-none"
+              />
             </div>
-          ) : (
-            <>
-              {(mode === 'register' || mode === 'setup_admin') && (
-                <div>
-                  <label
-                    htmlFor="auth-name"
-                    className="mb-1.5 block text-xs font-medium text-ink"
-                  >
-                    {mode === 'setup_admin' ? 'Administrator name' : 'Full name'}
-                  </label>
-                  <input
-                    id="auth-name"
-                    type="text"
-                    autoComplete="name"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={
-                      mode === 'setup_admin' ? 'e.g., Library Coordinator' : 'e.g., Arjun Rao'
-                    }
-                    className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest focus:outline-none"
-                  />
-                </div>
-              )}
+          )}
 
-              {mode === 'register' && (
-                <div>
-                  <label
-                    htmlFor="auth-roll"
-                    className="mb-1.5 block text-xs font-medium text-ink"
-                  >
-                    College roll number
-                  </label>
-                  <input
-                    id="auth-roll"
-                    type="text"
-                    required
-                    value={rollNumber}
-                    onChange={(e) => setRollNumber(e.target.value.toUpperCase())}
-                    placeholder="e.g., 22CS104"
-                    className="h-10 w-full rounded-md border border-line bg-surface px-3 font-mono text-sm uppercase text-ink focus:border-forest focus:outline-none"
-                  />
-                </div>
-              )}
+          {mode === 'register' && (
+            <div>
+              <label
+                htmlFor="auth-roll"
+                className="mb-1.5 block text-xs font-medium text-ink"
+              >
+                College roll number
+              </label>
+              <input
+                id="auth-roll"
+                type="text"
+                required
+                value={rollNumber}
+                onChange={(e) => setRollNumber(e.target.value.toUpperCase())}
+                placeholder="e.g., 25211A0501"
+                className="h-10 w-full rounded-md border border-line bg-surface px-3 font-mono text-sm uppercase text-ink focus:border-forest focus:outline-none"
+              />
+            </div>
+          )}
 
+          <div>
+            <label
+              htmlFor="auth-email"
+              className="mb-1.5 block text-xs font-medium text-ink"
+            >
+              {mode === 'admin'
+                ? 'Admin email'
+                : `College email (@${allowedDomain})`}
+            </label>
+            <input
+              id="auth-email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={
+                mode === 'admin'
+                  ? 'Authorized owner email'
+                  : `rollno@${allowedDomain}`
+              }
+              className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="auth-password"
+              className="mb-1.5 block text-xs font-medium text-ink"
+            >
+              Password
+            </label>
+            <div className="relative">
+              <input
+                id="auth-password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete={
+                  mode === 'login' || isAdminLogin
+                    ? 'current-password'
+                    : 'new-password'
+                }
+                required
+                minLength={mode === 'login' || isAdminLogin ? 1 : 8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={
+                  mode === 'login' || isAdminLogin
+                    ? 'Enter your password'
+                    : 'Minimum 8 characters'
+                }
+                className="h-10 w-full rounded-md border border-line bg-surface pl-3 pr-10 text-sm text-ink focus:border-forest focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 p-1 text-ink-subtle hover:text-ink cursor-pointer"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {mode === 'register' && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label
-                  htmlFor="auth-email"
+                  htmlFor="auth-department"
                   className="mb-1.5 block text-xs font-medium text-ink"
                 >
-                  {mode === 'register' && settings.enforceEmailDomain
-                    ? `College email (@${settings.allowedEmailDomain})`
-                    : mode === 'setup_admin'
-                    ? 'Administrator email'
-                    : 'College email'}
+                  Department
+                </label>
+                <select
+                  id="auth-department"
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                  className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest focus:outline-none"
+                >
+                  {DEPARTMENTS.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="auth-year"
+                  className="mb-1.5 block text-xs font-medium text-ink"
+                >
+                  Year / semester
+                </label>
+                <select
+                  id="auth-year"
+                  value={year}
+                  onChange={(e) => setYear(e.target.value)}
+                  className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest focus:outline-none"
+                >
+                  {STUDY_SEMESTERS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="auth-neighborhood"
+                  className="mb-1.5 block text-xs font-medium text-ink"
+                >
+                  Hostel / campus block
                 </label>
                 <input
-                  id="auth-email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={
-                    mode === 'register'
-                      ? `rollno@${settings.allowedEmailDomain}`
-                      : mode === 'setup_admin'
-                      ? `admin@${settings.allowedEmailDomain}`
-                      : `name@${settings.allowedEmailDomain}`
-                  }
+                  id="auth-neighborhood"
+                  type="text"
+                  value={neighborhood}
+                  onChange={(e) => setNeighborhood(e.target.value)}
+                  placeholder="North Campus Hostel"
                   className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest focus:outline-none"
                 />
               </div>
-
               <div>
                 <label
-                  htmlFor="auth-password"
+                  htmlFor="auth-city"
                   className="mb-1.5 block text-xs font-medium text-ink"
                 >
-                  Password
+                  City
                 </label>
-                <div className="relative">
-                  <input
-                    id="auth-password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                    required
-                    minLength={mode === 'login' ? 1 : 8}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={
-                      mode === 'login' ? 'Enter your password' : 'Minimum 8 characters'
-                    }
-                    className="h-10 w-full rounded-md border border-line bg-surface pl-3 pr-10 text-sm text-ink focus:border-forest focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute top-1/2 right-2.5 -translate-y-1/2 p-1 text-ink-subtle hover:text-ink cursor-pointer"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
+                <input
+                  id="auth-city"
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="Hyderabad"
+                  className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest focus:outline-none"
+                />
               </div>
-
-              {mode === 'register' && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
-                    <label
-                      htmlFor="auth-stage"
-                      className="mb-1.5 block text-xs font-medium text-ink"
-                    >
-                      Student age / study stage
-                    </label>
-                    <select
-                      id="auth-stage"
-                      value={studyStage}
-                      onChange={(e) => setStudyStage(e.target.value as StudyStage)}
-                      className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest focus:outline-none"
-                    >
-                      {STUDY_STAGE_OPTIONS.map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="auth-department"
-                      className="mb-1.5 block text-xs font-medium text-ink"
-                    >
-                      Department
-                    </label>
-                    <select
-                      id="auth-department"
-                      value={department}
-                      onChange={(e) => setDepartment(e.target.value)}
-                      className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest focus:outline-none"
-                    >
-                      {DEPARTMENTS.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="auth-year"
-                      className="mb-1.5 block text-xs font-medium text-ink"
-                    >
-                      Year / semester
-                    </label>
-                    <select
-                      id="auth-year"
-                      value={year}
-                      onChange={(e) => setYear(e.target.value)}
-                      className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest focus:outline-none"
-                    >
-                      {STUDY_SEMESTERS.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="auth-neighborhood"
-                      className="mb-1.5 block text-xs font-medium text-ink"
-                    >
-                      Hostel / area
-                    </label>
-                    <input
-                      id="auth-neighborhood"
-                      type="text"
-                      value={neighborhood}
-                      onChange={(e) => setNeighborhood(e.target.value)}
-                      placeholder="North Campus Hostel"
-                      className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="auth-city"
-                      className="mb-1.5 block text-xs font-medium text-ink"
-                    >
-                      City
-                    </label>
-                    <input
-                      id="auth-city"
-                      type="text"
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      placeholder="Hyderabad"
-                      className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-forest focus:outline-none"
-                    />
-                  </div>
-                </div>
-              )}
-            </>
+            </div>
           )}
 
-          {info && (
-            <p className="text-xs font-medium text-forest">{info}</p>
-          )}
           {error && (
             <p className="text-xs font-medium text-crimson" role="alert">
               {error}
@@ -596,17 +471,21 @@ export function AuthModal({
           >
             {submitting
               ? 'Please wait…'
-              : mode === 'verify_otp'
-              ? 'Verify Email'
-              : mode === 'setup_admin'
+              : isAdminSetup
               ? 'Create Admin Account'
+              : isAdminLogin
+              ? 'Sign in as Admin'
               : mode === 'register'
-              ? 'Register & Send OTP'
+              ? 'Create account & sign in'
               : 'Sign in'}
           </button>
 
           <p className="text-center text-[11px] leading-relaxed text-ink-subtle">
-            Passwords use salted scrypt hashing on the server. Session tokens remain strictly in memory.
+            {mode === 'admin'
+              ? 'Only the authorized platform owner email can access Admin controls.'
+              : mode === 'login'
+              ? 'New student? Switch to “Create account” first with your college email and roll number.'
+              : 'Verified college community — official email and roll number required.'}
           </p>
         </form>
       </div>

@@ -3,7 +3,6 @@ import { ArrowRightLeft, ArrowUpRight } from 'lucide-react';
 import { Book, ExchangeRequest, UserProfile } from '../types';
 import {
   DELIVERY_METHOD_LABELS,
-  formatInr,
   formatShortDate,
 } from '../utils/storage';
 import { BookCover } from './BookCover';
@@ -64,8 +63,7 @@ export function ExchangesView({
             Exchanges &amp; Requests
           </h1>
           <p className="mt-1.5 text-sm text-ink-muted">
-            Review incoming requests to give books, track your requests to take books, and
-            dispatch deliveries at ₹5 per 10 km.
+            Review incoming borrow or swap requests, track outgoing offers, and follow campus handovers.
           </p>
         </div>
 
@@ -263,11 +261,6 @@ export function ExchangesView({
 
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-subtle">
                         <span>{DELIVERY_METHOD_LABELS[req.deliveryMethod]}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono tabular-nums text-ink">
-                          {req.distanceKm.toFixed(1)} km · {formatInr(req.deliveryFeeInr)}{' '}
-                          delivery
-                        </span>
                         <span aria-hidden="true">·</span>
                         <span>{req.deliveryAddress}</span>
                       </div>

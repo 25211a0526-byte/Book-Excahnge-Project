@@ -50,11 +50,11 @@ export function NotificationBell({
         onClick={() => setOpen((prev) => !prev)}
         aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
         aria-expanded={open}
-        className="relative inline-flex h-9 w-9 items-center justify-center rounded-md border border-line bg-surface text-ink cursor-pointer transition-colors hover:bg-surface-muted"
+        className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink cursor-pointer transition-colors hover:bg-surface-muted"
       >
         <Bell className="h-4 w-4" />
         {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-sm bg-forest px-1 font-mono text-[10px] font-medium text-white tabular-nums">
+          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-forest px-1 font-mono text-[10px] font-semibold text-white tabular-nums">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}

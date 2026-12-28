@@ -1,16 +1,15 @@
 import { useState } from 'react';
-import { Menu, ShoppingBag, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { NotificationRecord, UserProfile, ViewKey } from '../types';
 import { NotificationBell } from './NotificationBell';
 
 interface HeaderProps {
   activeView: ViewKey;
   currentUser: UserProfile | null;
-  onNavigate: (view: ViewKey) => void;
-  onPrimaryAction: () => void;
-  onOpenCart: () => void;
   notifications: NotificationRecord[];
   onMarkNotificationsRead: () => Promise<void>;
+  onNavigate: (view: ViewKey) => void;
+  onPrimaryAction: () => void;
   pendingRequestsCount: number;
   activeDeliveriesCount: number;
   pendingConnectionsCount: number;
@@ -19,11 +18,10 @@ interface HeaderProps {
 export function Header({
   activeView,
   currentUser,
-  onNavigate,
-  onPrimaryAction,
-  onOpenCart,
   notifications,
   onMarkNotificationsRead,
+  onNavigate,
+  onPrimaryAction,
   pendingRequestsCount,
   activeDeliveriesCount,
   pendingConnectionsCount,
@@ -31,7 +29,6 @@ export function Header({
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const isAdmin = currentUser?.role === 'admin';
-  const cartCount = currentUser?.cart?.length ?? 0;
 
   const links: { key: ViewKey; label: string; count?: number }[] = [
     { key: 'explore', label: 'Explore' },
@@ -60,21 +57,30 @@ export function Header({
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-paper/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-6 px-6 py-4">
-        {/* Zone 1: Single wordmark element */}
+    <header className="sticky top-0 z-40 border-b border-line bg-paper/94 backdrop-blur-md">
+      <div className="mx-auto flex h-[72px] max-w-[1600px] items-center justify-between gap-6 px-6 lg:px-10">
+        {/* Zone 1: Archival serif wordmark + syndicate tag */}
         <button
           type="button"
           onClick={() => handleNav('explore')}
-          className="font-display text-xl font-semibold tracking-[-0.02em] text-ink whitespace-nowrap shrink-0 cursor-pointer hover:text-forest transition-colors"
+          className="inline-flex items-baseline gap-3 whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-85"
         >
-          FolioLoop
+          <span className="inline-flex items-baseline font-display text-[2rem] leading-none font-bold tracking-[-0.02em] text-ink">
+            FolioLoop
+            <span
+              className="ml-1 inline-block h-2 w-2 rounded-full bg-forest"
+              aria-hidden="true"
+            />
+          </span>
+          <span className="hidden sm:inline-block border-l border-line pl-3 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-subtle">
+            Academic Syndicate
+          </span>
         </button>
 
         {/* Zone 2: Concise single-line text links */}
         <nav
           aria-label="Primary navigation"
-          className="hidden md:flex items-center gap-5 lg:gap-6"
+          className="hidden md:flex items-center gap-7 lg:gap-8"
         >
           {links.map((link) => {
             const isActive = activeView === link.key;
@@ -83,21 +89,21 @@ export function Header({
                 key={link.key}
                 type="button"
                 onClick={() => handleNav(link.key)}
-                className={`relative py-1 text-sm whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                className={`relative py-1.5 text-[13px] font-semibold tracking-[-0.01em] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   isActive
-                    ? 'font-semibold text-ink'
-                    : 'font-medium text-ink-muted hover:text-ink'
+                    ? 'text-ink'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 {link.label}
                 {link.count !== undefined && (
-                  <span className="ml-1 font-mono text-xs tabular-nums text-forest">
+                  <span className="ml-1 font-mono text-[11px] tabular-nums text-forest">
                     ({link.count})
                   </span>
                 )}
                 {isActive && (
                   <span
-                    className="absolute inset-x-0 -bottom-[17px] h-[2px] bg-forest"
+                    className="absolute inset-x-0 -bottom-[2px] h-[1.5px] bg-forest"
                     aria-hidden="true"
                   />
                 )}
@@ -106,33 +112,18 @@ export function Header({
           })}
         </nav>
 
-        {/* Zone 3: Cart, Notification Bell & Primary Action */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Zone 3: Notification bell (signed-in only) + pill CTA */}
+        <div className="flex items-center gap-3 shrink-0">
           {currentUser && (
-            <>
-              <button
-                type="button"
-                onClick={onOpenCart}
-                aria-label={`Borrowing cart${cartCount > 0 ? `, ${cartCount} items` : ''}`}
-                className="relative inline-flex h-9 w-9 items-center justify-center rounded-md border border-line bg-surface text-ink cursor-pointer transition-colors hover:bg-surface-muted"
-              >
-                <ShoppingBag className="h-4 w-4" />
-                {cartCount > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-sm bg-forest px-1 font-mono text-[10px] font-medium text-white tabular-nums">
-                    {cartCount > 9 ? '9+' : cartCount}
-                  </span>
-                )}
-              </button>
-              <NotificationBell
-                notifications={notifications}
-                onMarkAllRead={onMarkNotificationsRead}
-              />
-            </>
+            <NotificationBell
+              notifications={notifications}
+              onMarkAllRead={onMarkNotificationsRead}
+            />
           )}
           <button
             type="button"
             onClick={onPrimaryAction}
-            className="rounded-md bg-forest px-4 py-2 text-sm font-medium text-white whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-150 hover:bg-forest-hover"
+            className="rounded-full border border-ink bg-ink px-5 py-2 text-xs font-semibold tracking-[0.02em] text-white whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-150 hover:border-forest hover:bg-forest"
           >
             {currentUser ? 'Post a Book' : 'Sign In'}
           </button>

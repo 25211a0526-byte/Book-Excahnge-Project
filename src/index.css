@@ -1,25 +1,29 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Fraunces", Georgia, serif;
+  --font-display: "Cormorant Garamond", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-paper: #f7f7f5;
+  --color-paper: #f7f5f0;
   --color-surface: #ffffff;
-  --color-surface-muted: #f0f0ec;
-  --color-line: #e4e4e0;
-  --color-line-strong: #d0d0ca;
-  --color-ink: #18181b;
-  --color-ink-muted: #575752;
-  --color-ink-subtle: #6e6e68;
+  --color-surface-muted: #efece6;
+  --color-line: #dfddd8;
+  --color-line-strong: #bab7b0;
+  --color-ink: #191b1d;
+  --color-ink-muted: #565b62;
+  --color-ink-subtle: #6a7078;
   --color-forest: #1b4332;
   --color-forest-hover: #143225;
-  --color-forest-soft: #eaf1ed;
-  --color-amber-ink: #8a5600;
-  --color-amber-soft: #fbf4e4;
+  --color-forest-soft: #e8efea;
+  --color-cobalt-bright: #1b4332;
+  --color-cobalt-light: #8ce0b0;
+  --color-amber-ink: #8d5b4c;
+  --color-amber-soft: #f7efe9;
   --color-crimson: #9b2c2c;
   --color-crimson-soft: #faecec;
+  --color-archival-tint: #eae6dd;
+  --color-archival-plate: #d8d2c5;
 }
 
 @layer base {
@@ -29,12 +33,18 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    line-height: 1.45;
   }
 
   body {
     min-height: 100vh;
     background-color: var(--color-paper);
     color: var(--color-ink);
+  }
+
+  ::selection {
+    background-color: var(--color-forest-soft);
+    color: var(--color-forest);
   }
 
   h1, h2, h3 {
@@ -58,6 +68,14 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.archival-hatch {
+  background-color: #ece8e0;
+  background-image:
+    linear-gradient(45deg, transparent 49.4%, #dfd9cf 49.5%, #dfd9cf 50.5%, transparent 50.6%),
+    linear-gradient(-45deg, transparent 49.4%, #dfd9cf 49.5%, #dfd9cf 50.5%, transparent 50.6%);
+  background-size: 60px 60px;
 }
 
 .cloth-grain {

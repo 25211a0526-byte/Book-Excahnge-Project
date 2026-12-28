@@ -15,30 +15,26 @@ import {
   ViewKey,
 } from './types';
 import { api, setAuthToken } from './utils/api';
-import {
-  daysUntil,
-  DEFAULT_BORROW_DAYS,
-  DEFAULT_FINE_RATE_INR,
-} from './utils/storage';
+import { daysUntil, DEFAULT_FINE_RATE_INR } from './utils/storage';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { ExploreView } from './components/ExploreView';
 import { StudentsView } from './components/StudentsView';
 import { BookDetailModal } from './components/BookDetailModal';
 import { PostBookModal } from './components/PostBookModal';
-import { AuthModal } from './components/AuthModal';
+import { AuthModal, AuthMode } from './components/AuthModal';
 import { ExchangesView } from './components/ExchangesView';
 import { DeliveriesView } from './components/DeliveriesView';
+import { ReturnPolicyView } from './components/ReturnPolicyView';
 import { MyShelfView } from './components/MyShelfView';
-import { CartModal } from './components/CartModal';
 import { AdminDashboardView } from './components/AdminDashboardView';
 
 const DEFAULT_SETTINGS: PlatformSettings = {
   collegeName: 'BVRIT Campus Book Exchange',
   allowedEmailDomain: 'bvrit.ac.in',
   enforceEmailDomain: true,
-  requireBookApproval: false,
-  defaultBorrowDays: DEFAULT_BORROW_DAYS,
+  requireBookApproval: true,
+  defaultBorrowDays: 15,
   fineRatePerDay: DEFAULT_FINE_RATE_INR,
 };
 
@@ -84,14 +80,12 @@ export default function App() {
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [isPostModalOpen, setIsPostModalOpen] = useState(false);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
-  const [isCartOpen, setIsCartOpen] = useState(false);
   const [highlightedOrderId, setHighlightedOrderId] = useState<string | null>(null);
   const [initialChatPeerId, setInitialChatPeerId] = useState<string | null>(null);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | 'verify_otp' | 'setup_admin'>('login');
+  const [authModalMode, setAuthModalMode] = useState<AuthMode>('login');
   const [authModalMessage, setAuthModalMessage] = useState<string | null>(null);
-  const [pendingOtpPreview, setPendingOtpPreview] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -120,10 +114,7 @@ export default function App() {
 
   const showToast = (msg: string) => setToastMessage(msg);
 
-  const requireAuth = (
-    message: string,
-    mode: 'login' | 'register' | 'verify_otp' | 'setup_admin' = 'login'
-  ) => {
+  const requireAuth = (message: string, mode: AuthMode = 'login') => {
     setAuthModalMessage(message);
     setAuthModalMode(mode);
     setAuthModalOpen(true);
@@ -144,7 +135,10 @@ export default function App() {
 
   const myAvailableBooks = data.user
     ? data.books.filter(
-        (b) => b.ownerId === data.user!.id && b.status === 'available'
+        (b) =>
+          b.ownerId === data.user!.id &&
+          b.status === 'available' &&
+          b.approvalStatus === 'approved'
       )
     : [];
 
@@ -181,7 +175,11 @@ export default function App() {
     setIsPostModalOpen(true);
   };
 
-  const handleLogin = async (payload: { email: string; password: string }) => {
+  const handleLogin = async (payload: {
+    email: string;
+    password: string;
+    requireRole?: 'admin';
+  }) => {
     const result = await api.login(payload);
     setAuthToken(result.token);
     setData(stripToken(result));
@@ -205,9 +203,7 @@ export default function App() {
     const result = await api.register(payload);
     setAuthToken(result.token);
     setData(stripToken(result));
-    setPendingOtpPreview(result.verificationOtpPreview ?? null);
-    showToast(`Account created — verify your college email OTP`);
-    return { verificationOtpPreview: result.verificationOtpPreview };
+    showToast(`Welcome, ${result.user?.name ?? payload.name}!`);
   };
 
   const handleSetupAdmin = async (payload: {
@@ -218,23 +214,8 @@ export default function App() {
     const result = await api.setupAdmin(payload);
     setAuthToken(result.token);
     setData(stripToken(result));
-    showToast('Administrator account activated');
+    showToast('Administrator account created');
     navigate('admin');
-  };
-
-  const handleVerifyEmail = async (otp: string) => {
-    const updated = await api.verifyEmail(otp);
-    setData(stripToken(updated));
-    setPendingOtpPreview(null);
-    showToast('College email verified!');
-  };
-
-  const handleResendOtp = async () => {
-    const res = await api.resendVerificationOtp();
-    setData(stripToken(res));
-    setPendingOtpPreview(res.verificationOtpPreview ?? null);
-    showToast('New 6-digit OTP logged in your email preview');
-    return { verificationOtpPreview: res.verificationOtpPreview };
   };
 
   const handleLogout = async () => {
@@ -242,7 +223,6 @@ export default function App() {
     setAuthToken(null);
     const fresh = await api.bootstrap();
     setData(stripToken(fresh));
-    setPendingOtpPreview(null);
     setInitialChatPeerId(null);
     setHighlightedOrderId(null);
     showToast('Signed out');
@@ -260,10 +240,12 @@ export default function App() {
     setIsPostModalOpen(false);
     setEditingBook(null);
     showToast(
-      existingId
+      data.user?.role !== 'admin'
+        ? existingId
+          ? 'Book updated — sent for admin approval before going live'
+          : 'Submitted for admin approval — it will appear once approved'
+        : existingId
         ? 'Book listing updated'
-        : data.settings.requireBookApproval && data.user?.role !== 'admin'
-        ? 'Book submitted for admin approval'
         : 'Book posted to Explore'
     );
   };
@@ -283,35 +265,6 @@ export default function App() {
     }
   };
 
-  const handleAddToCart = async (payload: {
-    bookId: string;
-    mode: 'borrow' | 'exchange' | 'donate';
-    offeredBookId?: string;
-  }) => {
-    const updated = await api.addToCart(payload);
-    setData(stripToken(updated));
-    showToast('Added to borrowing cart');
-  };
-
-  const handleRemoveFromCart = async (itemId: string) => {
-    const updated = await api.removeFromCart(itemId);
-    setData(stripToken(updated));
-    showToast('Removed from cart');
-  };
-
-  const handleCheckoutCart = async (payload: {
-    deliveryMethod: DeliveryMethod;
-    deliveryAddress: string;
-    recipientPhone: string;
-    preferredWindow: string;
-    distanceKm: number;
-    note: string;
-  }) => {
-    const res = await api.checkoutCart(payload);
-    setData(stripToken(res));
-    showToast(`Order confirmed for ${res.createdCount} book(s)!`);
-    navigate('exchanges');
-  };
 
   const handleCreateWanted = async (payload: Record<string, unknown>) => {
     const updated = await api.createWantedBook(payload);
@@ -476,16 +429,6 @@ export default function App() {
     }
   };
 
-  const handleMarkFinePaid = async (fineId: string, paymentRef: string) => {
-    const updated = await api.markFinePaid(fineId, paymentRef);
-    setData(stripToken(updated));
-    showToast('Payment reference submitted for admin verification');
-  };
-
-  const handleMarkNotificationsRead = async () => {
-    const updated = await api.markNotificationsRead();
-    setData(stripToken(updated));
-  };
 
   const handleTogglePause = async (bookId: string) => {
     const book = data.books.find((b) => b.id === bookId);
@@ -638,18 +581,28 @@ export default function App() {
     return res.generatedCount ?? 0;
   };
 
+  const handleMarkNotificationsRead = async () => {
+    const updated = await api.markNotificationsRead();
+    setData(stripToken(updated));
+  };
+
+  const handleMarkFinePaid = async (fineId: string, paymentRef: string) => {
+    const updated = await api.markFinePaid(fineId, paymentRef);
+    setData(stripToken(updated));
+    showToast('Payment reference submitted for admin verification');
+  };
+
   return (
-    <div className="flex min-h-screen flex-col bg-paper text-ink">
+    <div className="mx-auto flex min-h-screen w-full max-w-[1600px] flex-col border-x border-line bg-paper text-ink shadow-[0_0_50px_rgba(0,0,0,0.03)]">
       <Header
         activeView={activeView}
         currentUser={data.user}
+        notifications={data.notifications}
+        onMarkNotificationsRead={handleMarkNotificationsRead}
         onNavigate={navigate}
         onPrimaryAction={() =>
           data.user ? handleOpenPostModal(null) : requireAuth('Sign in to continue.')
         }
-        onOpenCart={() => setIsCartOpen(true)}
-        notifications={data.notifications}
-        onMarkNotificationsRead={handleMarkNotificationsRead}
         pendingRequestsCount={pendingRequestsCount}
         activeDeliveriesCount={activeDeliveriesCount}
         pendingConnectionsCount={pendingConnectionsCount}
@@ -727,16 +680,26 @@ export default function App() {
                 currentUser={data.user}
                 orders={data.orders}
                 books={data.books}
-                fines={data.fines}
                 settings={data.settings}
                 highlightedOrderId={highlightedOrderId}
+                onOpenPolicy={() => navigate('policy')}
                 onRequireAuth={requireAuth}
                 onAdvanceStage={handleAdvanceStage}
                 onUpdateLocation={handleUpdateLocation}
                 onScheduleReturn={handleScheduleReturn}
                 onVerifyReturn={handleVerifyReturn}
                 onExtendDueDate={handleExtendDueDate}
+                onBrowseBooks={() => navigate('explore')}
+              />
+            )}
+
+            {activeView === 'policy' && (
+              <ReturnPolicyView
+                settings={data.settings}
+                currentUser={data.user}
+                fines={data.fines}
                 onMarkFinePaid={handleMarkFinePaid}
+                onGoToDeliveries={() => navigate('deliveries')}
                 onBrowseBooks={() => navigate('explore')}
               />
             )}
@@ -746,11 +709,7 @@ export default function App() {
                 profile={data.user}
                 books={data.books}
                 orders={data.orders}
-                fines={data.fines}
                 onRequireAuth={requireAuth}
-                onOpenVerifyEmail={() =>
-                  requireAuth('Enter your 6-digit email OTP to verify your college address.', 'verify_otp')
-                }
                 onOpenAdmin={
                   data.user?.role === 'admin' ? () => navigate('admin') : undefined
                 }
@@ -789,16 +748,26 @@ export default function App() {
       <Footer
         onNavigate={navigate}
         onPostBook={() => handleOpenPostModal(null)}
+        onOpenAdminLogin={() => {
+          if (data.user?.role === 'admin') {
+            navigate('admin');
+          } else {
+            requireAuth(
+              data.hasAdmin
+                ? 'Sign in with your administrator email and password.'
+                : 'Set up your one-time administrator account.',
+              'admin'
+            );
+          }
+        }}
       />
 
       <BookDetailModal
         book={selectedBook}
         myAvailableBooks={myAvailableBooks}
         profile={data.user}
-        settings={data.settings}
         isSaved={selectedBook ? savedBookIds.includes(selectedBook.id) : false}
         onToggleSave={handleToggleSaveBook}
-        onAddToCart={handleAddToCart}
         onClose={() => setSelectedBookId(null)}
         onRequireAuth={requireAuth}
         onMessageOwner={handleMessageOwnerFromBook}
@@ -813,7 +782,7 @@ export default function App() {
           profile={data.user}
           categories={data.categories}
           defaultBorrowDays={data.settings.defaultBorrowDays}
-          requireApproval={data.settings.requireBookApproval && data.user.role !== 'admin'}
+          requireApproval={data.user.role !== 'admin'}
           onClose={() => {
             setIsPostModalOpen(false);
             setEditingBook(null);
@@ -822,23 +791,12 @@ export default function App() {
         />
       )}
 
-      <CartModal
-        open={isCartOpen}
-        onClose={() => setIsCartOpen(false)}
-        currentUser={data.user}
-        books={data.books}
-        settings={data.settings}
-        onRemoveItem={handleRemoveFromCart}
-        onCheckout={handleCheckoutCart}
-      />
-
       <AuthModal
         isOpen={authModalOpen}
         initialMode={authModalMode}
         contextMessage={authModalMessage}
         hasAdmin={data.hasAdmin}
         settings={data.settings}
-        pendingOtpPreview={pendingOtpPreview}
         onClose={() => {
           setAuthModalOpen(false);
           setAuthModalMessage(null);
@@ -846,8 +804,6 @@ export default function App() {
         onLogin={handleLogin}
         onRegister={handleRegister}
         onSetupAdmin={handleSetupAdmin}
-        onVerifyEmail={handleVerifyEmail}
-        onResendOtp={handleResendOtp}
       />
 
       {toastMessage && (

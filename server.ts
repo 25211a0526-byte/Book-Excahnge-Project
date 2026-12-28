@@ -5,9 +5,24 @@ import express, { Request, Response, NextFunction } from 'express';
 import { createServer as createViteServer } from 'vite';
 import 'dotenv/config';
 
+const OWNER_ADMIN_EMAIL = (process.env.OWNER_ADMIN_EMAIL || '25211a0526@bvrit.ac.in')
+  .trim()
+  .toLowerCase();
+
+function isOwnerAdmin(
+  user: { role?: UserRole; email?: string } | null | undefined
+): boolean {
+  return (
+    !!user &&
+    (user.role ?? 'student') === 'admin' &&
+    typeof user.email === 'string' &&
+    user.email.trim().toLowerCase() === OWNER_ADMIN_EMAIL
+  );
+}
+
 type UserRole = 'student' | 'admin';
 type BookCategory = 'academic' | 'non_academic';
-type StudyStage = 'school_16_18' | 'undergrad_19_21' | 'postgrad_22_25';
+type StudyStage = 'college_17_23';
 type AvailabilityMode = 'exchange' | 'borrow' | 'both' | 'donate';
 type BookCondition =
   | 'New'
@@ -200,6 +215,7 @@ interface StoredOrder {
   bookId: string;
   bookTitle: string;
   bookAuthor: string;
+  offeredBookId?: string;
   offeredBookTitle?: string;
   type: RequestType;
   lenderId: string;
@@ -306,7 +322,7 @@ const DEFAULT_SETTINGS: PlatformSettings = {
   collegeName: 'BVRIT Campus Book Exchange',
   allowedEmailDomain: 'bvrit.ac.in',
   enforceEmailDomain: true,
-  requireBookApproval: false,
+  requireBookApproval: true,
   defaultBorrowDays: 15,
   fineRatePerDay: 10,
 };
@@ -319,7 +335,6 @@ const DEFAULT_CATEGORIES: StoredCategory[] = [
   { id: 'cat_civil', name: 'Civil Engineering', group: 'academic', description: 'Structures, surveying, concrete, and geotechnical guides.' },
   { id: 'cat_lit', name: 'Novels and Literature', group: 'non_academic', description: 'Fiction, essays, biographies, and leisure reads.' },
   { id: 'cat_comp', name: 'Competitive Examination Books', group: 'academic', description: 'GATE, GRE, CAT, UPSC, and placement prep guides.' },
-  { id: 'cat_other', name: 'Other Academic Books', group: 'academic', description: 'Management, sciences, architecture, and humanities.' },
 ];
 
 const DELIVERY_STAGE_LABELS: Record<DeliveryStage, string> = {
@@ -439,10 +454,8 @@ function calcDistanceKm(a: GeoPoint, b: GeoPoint): number {
   return Math.max(0.5, Math.round(km * 10) / 10);
 }
 
-function calcDeliveryFeeInr(distanceKm: number, method: DeliveryMethod): number {
-  if (method === 'pickup') return 0;
-  const safeKm = Math.max(0.5, Number.isFinite(distanceKm) ? distanceKm : 1);
-  return Math.max(5, Math.ceil(safeKm / 10) * 5);
+function calcDeliveryFeeInr(_distanceKm: number, _method: DeliveryMethod): number {
+  return 0;
 }
 
 function lerpCoords(from: GeoPoint, to: GeoPoint, progress: number): GeoPoint {
@@ -467,24 +480,10 @@ function sanitizeCoords(raw: unknown): GeoPoint | undefined {
   };
 }
 
-const VALID_STUDY_STAGES: StudyStage[] = [
-  'school_16_18',
-  'undergrad_19_21',
-  'postgrad_22_25',
-];
+const VALID_STUDY_STAGES: StudyStage[] = ['college_17_23'];
 
-function inferStudyStage(user: StoredUser): StudyStage {
-  if (user.studyStage && VALID_STUDY_STAGES.includes(user.studyStage)) {
-    return user.studyStage;
-  }
-  const y = (user.year || '').toLowerCase();
-  if (y.includes('prep') || y.includes('postgrad') || y.includes('year 4')) {
-    return 'postgrad_22_25';
-  }
-  if (y.includes('school') || y.includes('inter') || y.includes('11') || y.includes('12')) {
-    return 'school_16_18';
-  }
-  return 'undergrad_19_21';
+function inferStudyStage(_user: StoredUser): StudyStage {
+  return 'college_17_23';
 }
 
 function createOtp(): string {
@@ -980,14 +979,14 @@ function createInitialDb(): DatabaseSchema {
   const wantedBooks: StoredWantedBook[] = [
     {
       id: 'want_1',
-      title: 'NCERT Physics Part 2 (Class 12)',
-      author: 'NCERT',
+      title: 'Engineering Physics Reference',
+      author: 'S.L. Kakani',
       category: 'academic',
-      studyStage: 'school_16_18',
-      subject: 'Sciences & Lab',
-      semester: 'Sem 1–2',
+      studyStage: 'college_17_23',
+      subject: 'Mathematics',
+      semester: 'Year 1 · Sem 1–2',
       urgency: 'exam_week',
-      note: 'Need for board revision next week—happy to return cleanly after exams.',
+      note: 'Need for mid-semester revision next week—happy to return cleanly after exams.',
       requesterId: 'stu_priya',
       requesterName: 'Priya Menon',
       requesterDepartment: 'Mathematics & Data',
@@ -1000,11 +999,11 @@ function createInitialDb(): DatabaseSchema {
       title: 'Discrete Mathematics and Its Applications',
       author: 'Kenneth H. Rosen',
       category: 'academic',
-      studyStage: 'undergrad_19_21',
+      studyStage: 'college_17_23',
       subject: 'Computer Science',
-      semester: 'Sem 3',
+      semester: 'Year 2 · Sem 3',
       urgency: 'this_month',
-      note: 'Prefer 7th or 8th edition. Can pick up at Central Library Gate or pay ₹5/10 km delivery.',
+      note: 'Prefer 7th or 8th edition. Can pick up at Central Library Gate or coordinate campus handover.',
       requesterId: 'stu_hannah',
       requesterName: 'Hannah Brooks',
       requesterDepartment: 'Computer Science',
@@ -1017,7 +1016,7 @@ function createInitialDb(): DatabaseSchema {
       title: 'Atomic Habits',
       author: 'James Clear',
       category: 'non_academic',
-      studyStage: 'postgrad_22_25',
+      studyStage: 'college_17_23',
       subject: 'Self-Development',
       urgency: 'flexible',
       note: 'Can swap with Quantitative Aptitude or return within 2 weeks.',
@@ -1072,18 +1071,44 @@ function loadDb(): DatabaseSchema {
     }
     if (!Array.isArray(parsed.categories) || parsed.categories.length === 0) {
       parsed.categories = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+    } else {
+      parsed.categories = parsed.categories.filter(
+        (c) => c.id !== 'cat_other' && c.name !== 'Other Academic Books'
+      );
     }
     if (!Array.isArray(parsed.fines)) parsed.fines = [];
     if (!Array.isArray(parsed.notifications)) parsed.notifications = [];
-    parsed.settings = { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) };
+    parsed.settings = {
+      ...DEFAULT_SETTINGS,
+      ...(parsed.settings ?? {}),
+      enforceEmailDomain: true,
+      requireBookApproval: true,
+    };
     parsed.books = parsed.books.map((b) => ({
       ...b,
+      studyStage: 'college_17_23',
       approvalStatus: b.approvalStatus ?? 'approved',
+    }));
+    parsed.wantedBooks = (parsed.wantedBooks ?? []).map((w) => ({
+      ...w,
+      studyStage: 'college_17_23',
+    }));
+    parsed.requests = parsed.requests.map((r) => ({
+      ...r,
+      deliveryFeeInr: 0,
+    }));
+    parsed.orders = parsed.orders.map((o) => ({
+      ...o,
+      deliveryFeeInr: 0,
     }));
     parsed.users = parsed.users.map((u) => ({
       ...u,
-      role: u.role ?? 'student',
-      emailVerified: u.emailVerified ?? true,
+      role:
+        u.role === 'admin' && u.email.trim().toLowerCase() === OWNER_ADMIN_EMAIL
+          ? 'admin'
+          : 'student',
+      studyStage: 'college_17_23',
+      emailVerified: true,
       suspended: u.suspended ?? false,
       cart: Array.isArray(u.cart) ? u.cart : [],
     }));
@@ -1149,8 +1174,10 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): voi
 
 function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): void {
   requireAuth(req, res, () => {
-    if ((req.user?.role ?? 'student') !== 'admin') {
-      res.status(403).json({ error: 'Administrator access required.' });
+    if (!isOwnerAdmin(req.user)) {
+      res.status(403).json({
+        error: 'Admin access is restricted to the authorized platform owner.',
+      });
       return;
     }
     next();
@@ -1184,7 +1211,7 @@ function pushNotification(params: {
 }
 
 function notifyAdmins(type: string, title: string, body: string, emailSubject: string) {
-  const admins = db.users.filter((u) => u.role === 'admin');
+  const admins = db.users.filter((u) => isOwnerAdmin(u));
   if (admins.length === 0) {
     pushNotification({
       recipientId: 'admin_queue',
@@ -1210,18 +1237,8 @@ function notifyAdmins(type: string, title: string, body: string, emailSubject: s
   }
 }
 
-function inferBookStage(book: StoredBook): StudyStage {
-  if (book.studyStage && VALID_STUDY_STAGES.includes(book.studyStage)) {
-    return book.studyStage;
-  }
-  const sem = (book.semester || '').toLowerCase();
-  if (sem.includes('prep') || sem.includes('postgrad') || sem.includes('year 3')) {
-    return 'postgrad_22_25';
-  }
-  if (sem.includes('1–2') || book.genre === 'Poetry' || book.genre === 'Literary Fiction') {
-    return 'school_16_18';
-  }
-  return 'undergrad_19_21';
+function inferBookStage(_book: StoredBook): StudyStage {
+  return 'college_17_23';
 }
 
 function serializeOrder(o: StoredOrder, role: 'borrowing' | 'lending' | 'admin') {
@@ -1254,15 +1271,14 @@ function serializeOrder(o: StoredOrder, role: 'borrowing' | 'lending' | 'admin')
     recipientPhone: o.recipientPhone,
     deliveryPartner: o.deliveryPartner,
     distanceKm: o.distanceKm ?? 4.2,
-    deliveryFeeInr:
-      o.deliveryFeeInr ?? calcDeliveryFeeInr(o.distanceKm ?? 4.2, o.deliveryMethod),
+    deliveryFeeInr: 0,
     pickupCoords: o.pickupCoords ?? DEFAULT_CAMPUS_CENTER,
     dropoffCoords: o.dropoffCoords ?? DEFAULT_CAMPUS_CENTER,
     courierCoords: o.courierCoords ?? o.pickupCoords ?? DEFAULT_CAMPUS_CENTER,
     routeProgress: o.routeProgress ?? 0,
     lastLocationUpdate: o.lastLocationUpdate ?? o.dispatchDate,
-    handoverOtp: o.handoverOtp ?? '4829',
-    returnOtp: o.returnOtp ?? '7315',
+    handoverOtp: role === 'lending' ? '' : (o.handoverOtp ?? ''),
+    returnOtp: role === 'lending' ? '' : (o.returnOtp ?? ''),
     handoverVerified: o.handoverVerified ?? false,
     peerRating: o.peerRating,
     peerReview: o.peerReview,
@@ -1316,7 +1332,7 @@ function runReminderAndFineScan(): number {
           audience: 'student',
           type: `reminder_3d_${order.id}`,
           title: `Return reminder: ${order.bookTitle}`,
-          body: `Your 15-day borrowing window ends in 3 days (${order.trackingCode}). Schedule a return to avoid ₹${fineRate}/day late fine.`,
+          body: `Your ${db.settings.defaultBorrowDays || 15}-day borrowing window ends in 3 days (${order.trackingCode}). Schedule a free return${fineRate > 0 ? ` to avoid ₹${fineRate}/day late fine` : ''}.`,
           emailSubject: `[${db.settings.collegeName}] Return due in 3 days — ${order.bookTitle}`,
         });
         generated += 1;
@@ -1340,6 +1356,9 @@ function runReminderAndFineScan(): number {
     } else if (diffDays < 0) {
       const lateDays = Math.abs(diffDays);
       const amountInr = lateDays * fineRate;
+      if (fineRate <= 0) {
+        continue;
+      }
       let fine = db.fines.find((f) => f.orderId === order.id);
       if (!fine) {
         fine = {
@@ -1383,7 +1402,7 @@ function runReminderAndFineScan(): number {
 }
 
 function buildUserScopedPayload(user: StoredUser | null) {
-  const hasAdmin = db.users.some((u) => u.role === 'admin');
+  const hasAdmin = db.users.some((u) => isOwnerAdmin(u));
   const mapBook = (b: StoredBook) => {
     const owner = db.users.find((u) => u.id === b.ownerId);
     const ownerPub = owner ? publicUser(owner) : null;
@@ -1401,7 +1420,7 @@ function buildUserScopedPayload(user: StoredUser | null) {
   const visibleBooks = allMappedBooks.filter(
     (b) =>
       b.approvalStatus === 'approved' ||
-      (user && (b.ownerId === user.id || user.role === 'admin'))
+      (user && (b.ownerId === user.id || isOwnerAdmin(user)))
   );
   const students = db.users
     .filter((u) => (!user || u.id !== user.id) && (u.role ?? 'student') === 'student')
@@ -1450,9 +1469,7 @@ function buildUserScopedPayload(user: StoredUser | null) {
         recipientPhone: r.recipientPhone,
         preferredWindow: r.preferredWindow,
         distanceKm: r.distanceKm ?? 4.2,
-        deliveryFeeInr:
-          r.deliveryFeeInr ??
-          calcDeliveryFeeInr(r.distanceKm ?? 4.2, r.deliveryMethod),
+        deliveryFeeInr: 0,
         returnDays: r.returnDays,
         note: r.note,
         status: r.status,
@@ -1468,7 +1485,7 @@ function buildUserScopedPayload(user: StoredUser | null) {
   const fines = db.fines.filter((f) => f.studentId === user.id);
 
   const notifications = db.notifications.filter(
-    (n) => n.recipientId === user.id || (user.role === 'admin' && n.audience === 'admin')
+    (n) => n.recipientId === user.id || (isOwnerAdmin(user) && n.audience === 'admin')
   );
 
   const connections = db.connections
@@ -1510,7 +1527,7 @@ function buildUserScopedPayload(user: StoredUser | null) {
     messages,
   };
 
-  if (user.role === 'admin') {
+  if (isOwnerAdmin(user)) {
     payload.admin = {
       students: db.users
         .filter((u) => (u.role ?? 'student') === 'student')
@@ -1559,10 +1576,8 @@ app.post('/api/auth/register', (req, res) => {
   const email = strField(req.body?.email, 160).toLowerCase();
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   const department = strField(req.body?.department, 80) || 'Computer Science';
-  const year = strField(req.body?.year, 40) || 'Year 1';
-  const studyStage: StudyStage = VALID_STUDY_STAGES.includes(req.body?.studyStage)
-    ? req.body.studyStage
-    : 'undergrad_19_21';
+  const year = strField(req.body?.year, 40) || 'Year 1 · Sem 1–2';
+  const studyStage: StudyStage = 'college_17_23';
   const neighborhood = strField(req.body?.neighborhood, 80) || 'Main Campus';
   const city = strField(req.body?.city, 80) || 'Hyderabad';
 
@@ -1570,19 +1585,19 @@ app.post('/api/auth/register', (req, res) => {
     res.status(400).json({ error: 'Please enter your full name.' });
     return;
   }
+  if (rollNumber.length < 4) {
+    res.status(400).json({ error: 'Please enter your official college roll number.' });
+    return;
+  }
   if (!isValidEmail(email)) {
-    res.status(400).json({ error: 'Please enter a valid email address.' });
+    res.status(400).json({ error: 'Please enter a valid college email address.' });
     return;
   }
   const allowedDomain = db.settings.allowedEmailDomain.toLowerCase().trim();
   if (db.settings.enforceEmailDomain && allowedDomain && !email.endsWith(`@${allowedDomain}`)) {
     res.status(400).json({
-      error: `Please register using your official @${allowedDomain} college email address.`,
+      error: `Only students from the same college (@${allowedDomain}) can register.`,
     });
-    return;
-  }
-  if (!rollNumber || rollNumber.length < 3) {
-    res.status(400).json({ error: 'Please enter your college roll number.' });
     return;
   }
   if (password.length < 8 || password.length > 128) {
@@ -1591,14 +1606,29 @@ app.post('/api/auth/register', (req, res) => {
       .json({ error: 'Password must be between 8 and 128 characters.' });
     return;
   }
+  if (email === OWNER_ADMIN_EMAIL) {
+    res.status(403).json({
+      error: 'This email is reserved for the platform administrator. Use the Admin tab to sign in or finish setup.',
+    });
+    return;
+  }
   if (db.users.some((u) => u.email === email)) {
-    res.status(409).json({ error: 'An account with this email already exists.' });
+    res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+    return;
+  }
+  if (
+    db.users.some(
+      (u) => !u.isCommunityProfile && u.rollNumber && u.rollNumber.toUpperCase() === rollNumber
+    )
+  ) {
+    res.status(409).json({
+      error: 'An account with this college roll number already exists. Please sign in.',
+    });
     return;
   }
 
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = hashPassword(password, salt);
-  const otp = createEmailOtp();
 
   const newUser: StoredUser = {
     id: createId('stu'),
@@ -1606,15 +1636,14 @@ app.post('/api/auth/register', (req, res) => {
     rollNumber,
     email,
     role: 'student',
-    emailVerified: false,
-    verificationOtp: otp,
+    emailVerified: true,
     suspended: false,
     department,
     year,
     studyStage,
     neighborhood,
     city,
-    bio: `${department} student exchanging academic and non-academic books.`,
+    bio: `${department} student (${year}) exchanging college books.`,
     interests: [department, 'Study Books'],
     coords: { ...DEFAULT_CAMPUS_CENTER, label: neighborhood },
     defaultAddress: `${neighborhood}, ${city}`,
@@ -1632,33 +1661,23 @@ app.post('/api/auth/register', (req, res) => {
   };
 
   db.users.push(newUser);
-  pushNotification({
-    recipientId: newUser.id,
-    recipientEmail: newUser.email,
-    audience: 'student',
-    type: 'email_otp',
-    title: 'Verify your college email',
-    body: `Welcome to ${db.settings.collegeName}, ${newUser.name}! Your 6-digit email verification OTP is ${otp}.`,
-    emailSubject: `[${db.settings.collegeName}] Email Verification OTP: ${otp}`,
-  });
   notifyAdmins(
     'new_student',
     `New student registered: ${newUser.name}`,
-    `${newUser.name} (${rollNumber}, ${department}) registered with ${newUser.email}.`,
-    `[Admin Alert] New student registration — ${rollNumber}`
+    `${newUser.name}${rollNumber ? ` (${rollNumber}, ${department})` : ` (${department})`} registered with ${newUser.email}.`,
+    `[Admin Alert] New student registration — ${newUser.name}`
   );
   saveDb(db);
 
   const token = createSession(newUser.id);
   res.status(201).json({
     token,
-    verificationOtpPreview: otp,
     ...buildUserScopedPayload(newUser),
   });
 });
 
 app.post('/api/auth/setup-admin', (req, res) => {
-  if (db.users.some((u) => u.role === 'admin')) {
+  if (db.users.some((u) => isOwnerAdmin(u))) {
     res.status(403).json({
       error: 'An administrator account already exists. Sign in via Admin Login.',
     });
@@ -1678,6 +1697,12 @@ app.post('/api/auth/setup-admin', (req, res) => {
   }
   if (!isValidEmail(email)) {
     res.status(400).json({ error: 'Please enter a valid admin email address.' });
+    return;
+  }
+  if (email !== OWNER_ADMIN_EMAIL) {
+    res.status(403).json({
+      error: 'Only the authorized platform owner can initialize the administrator account.',
+    });
     return;
   }
   if (password.length < 8 || password.length > 128) {
@@ -1706,10 +1731,10 @@ app.post('/api/auth/setup-admin', (req, res) => {
     suspended: false,
     department: 'Administration',
     year: 'Staff',
-    studyStage: 'postgrad_22_25',
+    studyStage: 'college_17_23',
     neighborhood: 'Central Library Office',
     city: 'Hyderabad',
-    bio: 'Platform administrator managing students, book approvals, deliveries, returns, and late fines.',
+    bio: 'Platform administrator managing students, book approvals, campus deliveries, and returns.',
     interests: ['Library Operations'],
     coords: { ...DEFAULT_CAMPUS_CENTER, label: 'Admin Office' },
     defaultAddress: 'Central Library Admin Desk',
@@ -1801,6 +1826,13 @@ app.post('/api/auth/login', (req, res) => {
     return;
   }
 
+  if (req.body?.requireRole === 'admin' && email !== OWNER_ADMIN_EMAIL) {
+    res.status(403).json({
+      error: 'Admin access is restricted to the authorized platform owner.',
+    });
+    return;
+  }
+
   const user = db.users.find((u) => u.email === email && !u.isCommunityProfile);
   if (!user || !verifyPassword(password, user.passwordSalt, user.passwordHash)) {
     res.status(401).json({ error: 'Invalid email or password.' });
@@ -1808,7 +1840,13 @@ app.post('/api/auth/login', (req, res) => {
   }
   if (user.suspended) {
     res.status(403).json({
-      error: 'Your account has been suspended by the college administrator.',
+      error: 'Your account has been suspended by the administrator.',
+    });
+    return;
+  }
+  if (req.body?.requireRole === 'admin' && !isOwnerAdmin(user)) {
+    res.status(403).json({
+      error: 'Admin access is restricted to the authorized platform owner.',
     });
     return;
   }
@@ -1911,7 +1949,8 @@ app.post('/api/books', requireAuth, (req: AuthedRequest, res) => {
     return;
   }
 
-  const needsApproval = db.settings.requireBookApproval && user.role !== 'admin';
+  // Every student upload requires admin approval before appearing in Explore, cart, or requests.
+  const needsApproval = !isOwnerAdmin(user);
   const approvalStatus: BookApprovalStatus = needsApproval ? 'pending' : 'approved';
 
   const newBook: StoredBook = {
@@ -2063,6 +2102,36 @@ app.patch('/api/books/:id', requireAuth, (req: AuthedRequest, res) => {
   }
   if (typeof req.body?.ownerNeighborhood === 'string' && req.body.ownerNeighborhood.trim()) {
     book.ownerNeighborhood = strField(req.body.ownerNeighborhood, 80);
+  }
+
+  // If a student edits a rejected book or modifies core listing content, send it back for admin approval.
+  const editedCoreContent =
+    typeof req.body?.title === 'string' ||
+    typeof req.body?.author === 'string' ||
+    typeof req.body?.category === 'string' ||
+    typeof req.body?.genre === 'string' ||
+    typeof req.body?.description === 'string' ||
+    typeof req.body?.conditionNotes === 'string' ||
+    typeof req.body?.coverImage !== 'undefined' ||
+    typeof req.body?.isbn === 'string';
+  if (!isOwnerAdmin(user) && (book.approvalStatus === 'rejected' || editedCoreContent)) {
+    book.approvalStatus = 'pending';
+    book.rejectionReason = undefined;
+    pushNotification({
+      recipientId: user.id,
+      recipientEmail: user.email,
+      audience: 'student',
+      type: 'book_upload',
+      title: `Listing sent for re-approval: ${book.title}`,
+      body: `Your updates to "${book.title}" are pending admin approval before appearing in the catalog.`,
+      emailSubject: `[${db.settings.collegeName}] Listing updated — ${book.title}`,
+    });
+    notifyAdmins(
+      'book_approval_needed',
+      `Updated book awaiting approval: ${book.title}`,
+      `${user.name} updated "${book.title}" (${book.genre}). Review it in the Admin Dashboard.`,
+      `[Admin Alert] Updated book approval required — ${book.title}`
+    );
   }
 
   saveDb(db);
@@ -2241,8 +2310,8 @@ app.post('/api/cart', requireAuth, (req: AuthedRequest, res) => {
   const offeredBookId = strField(req.body?.offeredBookId, 80) || undefined;
 
   const book = db.books.find((b) => b.id === bookId);
-  if (!book || book.status !== 'available' || book.approvalStatus === 'pending' || book.approvalStatus === 'rejected') {
-    res.status(400).json({ error: 'This book is not currently available to add to cart.' });
+  if (!book || book.status !== 'available' || book.approvalStatus !== 'approved') {
+    res.status(400).json({ error: 'This book must be approved by admin before it can be added to cart.' });
     return;
   }
   if (book.ownerId === user.id) {
@@ -2257,7 +2326,11 @@ app.post('/api/cart', requireAuth, (req: AuthedRequest, res) => {
   let validOfferedId: string | undefined;
   if (mode === 'exchange' && offeredBookId) {
     const offered = db.books.find(
-      (b) => b.id === offeredBookId && b.ownerId === user.id && b.status === 'available'
+      (b) =>
+        b.id === offeredBookId &&
+        b.ownerId === user.id &&
+        b.status === 'available' &&
+        b.approvalStatus === 'approved'
     );
     if (offered) validOfferedId = offered.id;
   }
@@ -2319,8 +2392,7 @@ app.post('/api/cart/checkout', requireAuth, (req: AuthedRequest, res) => {
       !book ||
       book.status !== 'available' ||
       book.ownerId === user.id ||
-      book.approvalStatus === 'pending' ||
-      book.approvalStatus === 'rejected'
+      book.approvalStatus !== 'approved'
     ) {
       skippedTitles.push(book?.title ?? item.bookId);
       continue;
@@ -2406,7 +2478,7 @@ app.post('/api/cart/checkout', requireAuth, (req: AuthedRequest, res) => {
             stage: 'packed',
             label: DELIVERY_STAGE_LABELS.packed,
             timestamp: nowIso,
-            note: `Cart order confirmed (${DELIVERY_METHOD_LABELS[deliveryMethod].toLowerCase()}, ${distanceKm} km · ₹${deliveryFeeInr}). Return due ${defaultDays} days after delivery.`,
+            note: `Order confirmed (${DELIVERY_METHOD_LABELS[deliveryMethod].toLowerCase()}). Return due ${defaultDays} days after delivery.`,
           },
         ],
       };
@@ -2487,13 +2559,8 @@ app.post('/api/requests', requireAuth, (req: AuthedRequest, res) => {
   const note = strField(req.body?.note, 400);
 
   const book = db.books.find((b) => b.id === bookId);
-  if (
-    !book ||
-    book.status !== 'available' ||
-    book.approvalStatus === 'pending' ||
-    book.approvalStatus === 'rejected'
-  ) {
-    res.status(400).json({ error: 'This book is not currently available.' });
+  if (!book || book.status !== 'available' || book.approvalStatus !== 'approved') {
+    res.status(400).json({ error: 'This book is pending admin approval or not currently available.' });
     return;
   }
   if (book.ownerId === user.id) {
@@ -2508,10 +2575,14 @@ app.post('/api/requests', requireAuth, (req: AuthedRequest, res) => {
   let offeredBook: StoredBook | undefined;
   if (type === 'exchange') {
     offeredBook = db.books.find(
-      (b) => b.id === offeredBookId && b.ownerId === user.id && b.status === 'available'
+      (b) =>
+        b.id === offeredBookId &&
+        b.ownerId === user.id &&
+        b.status === 'available' &&
+        b.approvalStatus === 'approved'
     );
     if (!offeredBook) {
-      res.status(400).json({ error: 'Select one of your available books to swap.' });
+      res.status(400).json({ error: 'Select one of your approved, available books to swap.' });
       return;
     }
   }
@@ -2570,6 +2641,7 @@ app.post('/api/requests', requireAuth, (req: AuthedRequest, res) => {
       bookId: book.id,
       bookTitle: book.title,
       bookAuthor: book.author,
+      offeredBookId: offeredBook?.id,
       offeredBookTitle: offeredBook?.title,
       type,
       lenderId: book.ownerId,
@@ -2599,7 +2671,7 @@ app.post('/api/requests', requireAuth, (req: AuthedRequest, res) => {
           stage: 'packed',
           label: DELIVERY_STAGE_LABELS.packed,
           timestamp: nowIso,
-          note: `Accepted for ${DELIVERY_METHOD_LABELS[deliveryMethod].toLowerCase()} (${distanceKm} km · ₹${deliveryFeeInr} delivery fee, ₹0 book cost). Return due ${returnDays} days after delivery.`,
+          note: `Accepted for ${DELIVERY_METHOD_LABELS[deliveryMethod].toLowerCase()}. Return due ${returnDays} days after delivery.`,
         },
       ],
     };
@@ -2611,6 +2683,7 @@ app.post('/api/requests', requireAuth, (req: AuthedRequest, res) => {
       offeredBook.status = 'on_loan';
       offeredBook.timesCirculated += 1;
     }
+    declineCompetingRequests([book.id, offeredBook?.id], requestId);
     db.orders.unshift(newOrder);
   } else if (owner) {
     pushNotification({
@@ -2689,6 +2762,17 @@ app.post('/api/requests/:id/respond', requireAuth, (req: AuthedRequest, res) => 
     return;
   }
 
+  let offeredBook: StoredBook | undefined;
+  if (request.offeredBookId) {
+    offeredBook = db.books.find((b) => b.id === request.offeredBookId);
+    if (!offeredBook || offeredBook.status !== 'available') {
+      res.status(400).json({
+        error: 'The book offered in exchange is no longer available.',
+      });
+      return;
+    }
+  }
+
   const nowIso = new Date().toISOString();
   const orderId = createId('ord');
   const borrower = db.users.find((u) => u.id === request.fromUserId);
@@ -2706,6 +2790,7 @@ app.post('/api/requests/:id/respond', requireAuth, (req: AuthedRequest, res) => 
     bookId: book.id,
     bookTitle: book.title,
     bookAuthor: book.author,
+    offeredBookId: offeredBook?.id,
     offeredBookTitle: request.offeredBookTitle,
     type: request.type,
     lenderId: user.id,
@@ -2740,7 +2825,7 @@ app.post('/api/requests/:id/respond', requireAuth, (req: AuthedRequest, res) => 
         stage: 'packed',
         label: DELIVERY_STAGE_LABELS.packed,
         timestamp: nowIso,
-        note: `Accepted via ${DELIVERY_METHOD_LABELS[request.deliveryMethod].toLowerCase()}. ₹${request.deliveryFeeInr ?? 5} delivery fee (₹0 book cost). Return window: ${request.returnDays} days after delivery.`,
+        note: `Accepted via ${DELIVERY_METHOD_LABELS[request.deliveryMethod].toLowerCase()}. Return window: ${request.returnDays} days after delivery.`,
       },
     ],
   };
@@ -2749,13 +2834,11 @@ app.post('/api/requests/:id/respond', requireAuth, (req: AuthedRequest, res) => 
   request.linkedOrderId = orderId;
   book.status = 'on_loan';
   book.timesCirculated += 1;
-  if (request.offeredBookId) {
-    const offered = db.books.find((b) => b.id === request.offeredBookId);
-    if (offered) {
-      offered.status = 'on_loan';
-      offered.timesCirculated += 1;
-    }
+  if (offeredBook) {
+    offeredBook.status = 'on_loan';
+    offeredBook.timesCirculated += 1;
   }
+  declineCompetingRequests([book.id, offeredBook?.id], request.id);
   db.orders.unshift(order);
   if (borrower) {
     pushNotification({
@@ -2783,10 +2866,120 @@ app.post('/api/requests/:id/cancel', requireAuth, (req: AuthedRequest, res) => {
     res.status(403).json({ error: 'Only the requester can cancel this request.' });
     return;
   }
+  if (request.status !== 'pending') {
+    res.status(400).json({ error: 'Only pending requests can be cancelled.' });
+    return;
+  }
   request.status = 'cancelled';
   saveDb(db);
   res.json(buildUserScopedPayload(user));
 });
+
+// Order lifecycle helpers
+const ORDER_STAGE_PROGRESS: Record<DeliveryStage, number> = {
+  packed: 12,
+  outbound_transit: 58,
+  delivered: 100,
+  return_scheduled: 100,
+  return_transit: 45,
+  returned: 0,
+  cancelled: 0,
+};
+
+function declineCompetingRequests(
+  bookIds: (string | undefined)[],
+  acceptedRequestId: string
+) {
+  const claimed = new Set(bookIds.filter((id): id is string => Boolean(id)));
+  if (claimed.size === 0) return;
+  for (const r of db.requests) {
+    if (r.id === acceptedRequestId || r.status !== 'pending') continue;
+    if (claimed.has(r.bookId) || (r.offeredBookId && claimed.has(r.offeredBookId))) {
+      r.status = 'declined';
+      const requester = db.users.find((u) => u.id === r.fromUserId);
+      if (requester) {
+        pushNotification({
+          recipientId: requester.id,
+          recipientEmail: requester.email,
+          audience: 'student',
+          type: 'request_declined',
+          title: `Book no longer available: ${r.bookTitle}`,
+          body: `Another request for "${r.bookTitle}" was accepted first, so your pending request was automatically closed.`,
+          emailSubject: `[${db.settings.collegeName}] Request closed — ${r.bookTitle}`,
+        });
+      }
+    }
+  }
+}
+
+function releaseOrderBooks(order: StoredOrder, condition?: BookCondition) {
+  const primary = db.books.find((b) => b.id === order.bookId);
+  if (primary && primary.status === 'on_loan') {
+    primary.status = 'available';
+    if (condition) primary.condition = condition;
+  }
+  if (order.offeredBookId) {
+    const offered = db.books.find((b) => b.id === order.offeredBookId);
+    if (offered && offered.status === 'on_loan') {
+      offered.status = 'available';
+    }
+  }
+}
+
+function recordLateFineIfApplicable(order: StoredOrder, nowIso: string): {
+  lateDays: number;
+  fineAmountInr: number;
+  fineRate: number;
+} {
+  const fineRate = db.settings.fineRatePerDay ?? 10;
+  const lateDays = calculateLateDays(order.dueDate, nowIso);
+  if (lateDays <= 0 || fineRate <= 0) {
+    return { lateDays, fineAmountInr: 0, fineRate };
+  }
+  const amountInr = lateDays * fineRate;
+  const existingFine = db.fines.find((f) => f.orderId === order.id);
+  if (existingFine) {
+    existingFine.lateDays = lateDays;
+    existingFine.ratePerDay = fineRate;
+    if (existingFine.paymentStatus === 'pending') {
+      existingFine.amountInr = amountInr;
+    }
+  } else {
+    db.fines.unshift({
+      id: createId('fine'),
+      orderId: order.id,
+      trackingCode: order.trackingCode,
+      bookTitle: order.bookTitle,
+      studentId: order.borrowerId,
+      studentName: order.borrowerName,
+      dueDate: order.dueDate,
+      lateDays,
+      ratePerDay: fineRate,
+      amountInr,
+      paymentStatus: 'pending',
+      createdAt: nowIso,
+    });
+  }
+  const borrower = db.users.find((u) => u.id === order.borrowerId);
+  if (borrower) {
+    pushNotification({
+      recipientId: borrower.id,
+      recipientEmail: borrower.email,
+      audience: 'student',
+      type: 'late_fine',
+      title: `Late return fine: ₹${amountInr}`,
+      body: `"${order.bookTitle}" was returned ${lateDays} day(s) late. Fine amount: ₹${amountInr} (₹${fineRate}/day).`,
+      emailSubject: `[${db.settings.collegeName}] Late return fine ₹${amountInr} — ${order.bookTitle}`,
+    });
+  }
+  notifyAdmins(
+    'admin_late_return',
+    `Late return recorded: ₹${amountInr}`,
+    `${order.borrowerName} returned "${order.bookTitle}" ${lateDays} day(s) late.`,
+    `[Admin Alert] Late fine ₹${amountInr} — ${order.trackingCode}`
+  );
+  return { lateDays, fineAmountInr: amountInr, fineRate };
+}
 
 // Deliveries & returns
 function findOrderForParticipant(orderId: string, userId: string): StoredOrder | 'not_found' | 'forbidden' {
@@ -2799,7 +2992,7 @@ function findOrderForParticipant(orderId: string, userId: string): StoredOrder |
 app.post('/api/orders/:id/advance', requireAuth, (req: AuthedRequest, res) => {
   const user = req.user!;
   const order =
-    user.role === 'admin'
+    isOwnerAdmin(user)
       ? db.orders.find((o) => o.id === req.params.id) ?? 'not_found'
       : findOrderForParticipant(req.params.id, user.id);
   if (order === 'not_found') {
@@ -2815,37 +3008,47 @@ app.post('/api/orders/:id/advance', requireAuth, (req: AuthedRequest, res) => {
     res.status(400).json({ error: 'Invalid delivery stage.' });
     return;
   }
+  if (!isOwnerAdmin(user) && (order.stage === 'returned' || order.stage === 'cancelled')) {
+    res.status(400).json({ error: 'This delivery is already closed.' });
+    return;
+  }
+  const ALLOWED_NEXT: Record<DeliveryStage, DeliveryStage[]> = {
+    packed: ['outbound_transit', 'cancelled'],
+    outbound_transit: ['delivered', 'cancelled'],
+    delivered: ['return_scheduled', 'return_transit', 'returned'],
+    return_scheduled: ['return_transit', 'returned'],
+    return_transit: ['returned'],
+    returned: [],
+    cancelled: [],
+  };
+  if (!isOwnerAdmin(user) && !ALLOWED_NEXT[order.stage].includes(nextStage)) {
+    res.status(400).json({
+      error: `Cannot move delivery directly from ${DELIVERY_STAGE_LABELS[order.stage]} to ${DELIVERY_STAGE_LABELS[nextStage]}.`,
+    });
+    return;
+  }
   const note = strField(req.body?.note, 240) || DELIVERY_STAGE_LABELS[nextStage];
   if (nextStage === 'delivered') {
     const rawOtp = strField(req.body?.otp, 10).trim();
     if (rawOtp) {
-      const expectedOtp = order.handoverOtp || '4829';
-      if (rawOtp !== expectedOtp) {
+      if (!order.handoverOtp || rawOtp !== order.handoverOtp) {
         res.status(400).json({ error: 'Handover OTP does not match. Please double-check the 4-digit code.' });
         return;
       }
       order.handoverVerified = true;
     }
   }
+  const previousStage = order.stage;
   const nowIso = new Date().toISOString();
   order.stage = nextStage;
-  const stageProgress: Record<DeliveryStage, number> = {
-    packed: 12,
-    outbound_transit: 58,
-    delivered: 100,
-    return_scheduled: 100,
-    return_transit: 45,
-    returned: 0,
-    cancelled: 0,
-  };
-  order.routeProgress = stageProgress[nextStage];
+  order.routeProgress = ORDER_STAGE_PROGRESS[nextStage];
   order.courierCoords = lerpCoords(
     order.pickupCoords ?? DEFAULT_CAMPUS_CENTER,
     order.dropoffCoords ?? DEFAULT_CAMPUS_CENTER,
     order.routeProgress
   );
   order.lastLocationUpdate = nowIso;
-  if (nextStage === 'delivered') {
+  if (nextStage === 'delivered' && !order.deliveredDate) {
     const borrowDays = db.settings.defaultBorrowDays || 15;
     order.deliveredDate = nowIso;
     order.dueDate = addDaysIso(nowIso, borrowDays);
@@ -2857,10 +3060,17 @@ app.post('/api/orders/:id/advance', requireAuth, (req: AuthedRequest, res) => {
         audience: 'student',
         type: 'order_delivered',
         title: `Delivered: ${order.bookTitle}`,
-        body: `Delivered! Your ${borrowDays}-day borrowing window runs until ${new Date(order.dueDate).toLocaleDateString()}. Late fine: ₹${db.settings.fineRatePerDay}/day.`,
+        body: `Delivered! Your ${borrowDays}-day borrowing window runs until ${new Date(order.dueDate).toLocaleDateString()}.${db.settings.fineRatePerDay > 0 ? ` Late fine: ₹${db.settings.fineRatePerDay}/day.` : ''}`,
         emailSubject: `[${db.settings.collegeName}] Delivered & Return Due Date — ${order.bookTitle}`,
       });
     }
+  } else if (nextStage === 'cancelled' && previousStage !== 'cancelled') {
+    order.cancelledReason = note;
+    releaseOrderBooks(order);
+  } else if (nextStage === 'returned' && previousStage !== 'returned') {
+    order.returnedDate = nowIso;
+    releaseOrderBooks(order);
+    recordLateFineIfApplicable(order, nowIso);
   }
   order.history.push({
     stage: nextStage,
@@ -2933,6 +3143,10 @@ app.post('/api/orders/:id/schedule-return', requireAuth, (req: AuthedRequest, re
     res.status(403).json({ error: 'Access denied for this delivery.' });
     return;
   }
+  if (order.stage !== 'delivered' && order.stage !== 'return_scheduled') {
+    res.status(400).json({ error: 'Return pickup can only be scheduled after delivery.' });
+    return;
+  }
   const returnMethod: DeliveryMethod = VALID_METHODS.includes(req.body?.returnMethod)
     ? req.body.returnMethod
     : order.deliveryMethod;
@@ -2969,14 +3183,25 @@ app.post('/api/orders/:id/verify-return', requireAuth, (req: AuthedRequest, res)
     res.status(403).json({ error: 'Access denied for this delivery.' });
     return;
   }
+  if (order.stage === 'returned' || order.stage === 'cancelled') {
+    res.status(400).json({ error: 'This delivery has already been closed.' });
+    return;
+  }
+  if (
+    order.stage !== 'delivered' &&
+    order.stage !== 'return_scheduled' &&
+    order.stage !== 'return_transit'
+  ) {
+    res.status(400).json({ error: 'Return can only be verified after delivery.' });
+    return;
+  }
   const condition: BookCondition = VALID_CONDITIONS.includes(req.body?.condition)
     ? req.body.condition
     : 'Very Good';
   const note = strField(req.body?.note, 240) || 'Verified and relisted.';
   const rawOtp = strField(req.body?.otp, 10).trim();
   if (rawOtp) {
-    const expectedOtp = order.returnOtp || '7315';
-    if (rawOtp !== expectedOtp) {
+    if (!order.returnOtp || rawOtp !== order.returnOtp) {
       res.status(400).json({ error: 'Return OTP does not match. Check the 4-digit return code.' });
       return;
     }
@@ -3024,59 +3249,14 @@ app.post('/api/orders/:id/verify-return', requireAuth, (req: AuthedRequest, res)
     }
   }
 
-  const book = db.books.find((b) => b.id === order.bookId);
-  if (book) {
-    book.status = 'available';
-    book.condition = condition;
-  }
+  releaseOrderBooks(order, condition);
+  order.routeProgress = 0;
+  order.courierCoords = order.pickupCoords ?? DEFAULT_CAMPUS_CENTER;
+  order.lastLocationUpdate = nowIso;
 
-  // Compute automated late return fine
-  const fineRate = db.settings.fineRatePerDay ?? 10;
-  const lateDays = calculateLateDays(order.dueDate, nowIso);
+  // Compute automated late return fine (skips ₹0 when fine rate is disabled)
+  const { lateDays, fineAmountInr } = recordLateFineIfApplicable(order, nowIso);
   const borrower = db.users.find((u) => u.id === order.borrowerId);
-  if (lateDays > 0) {
-    const amountInr = lateDays * fineRate;
-    const existingFine = db.fines.find((f) => f.orderId === order.id);
-    if (existingFine) {
-      existingFine.lateDays = lateDays;
-      existingFine.ratePerDay = fineRate;
-      if (existingFine.paymentStatus === 'pending') {
-        existingFine.amountInr = amountInr;
-      }
-    } else {
-      db.fines.unshift({
-        id: createId('fine'),
-        orderId: order.id,
-        trackingCode: order.trackingCode,
-        bookTitle: order.bookTitle,
-        studentId: order.borrowerId,
-        studentName: order.borrowerName,
-        dueDate: order.dueDate,
-        lateDays,
-        ratePerDay: fineRate,
-        amountInr,
-        paymentStatus: 'pending',
-        createdAt: nowIso,
-      });
-    }
-    if (borrower) {
-      pushNotification({
-        recipientId: borrower.id,
-        recipientEmail: borrower.email,
-        audience: 'student',
-        type: 'late_fine',
-        title: `Late return fine: ₹${amountInr}`,
-        body: `"${order.bookTitle}" was returned ${lateDays} day(s) late. Fine amount: ₹${amountInr} (₹${fineRate}/day).`,
-        emailSubject: `[${db.settings.collegeName}] Late return fine ₹${amountInr} — ${order.bookTitle}`,
-      });
-    }
-    notifyAdmins(
-      'admin_late_return',
-      `Late return recorded: ₹${amountInr}`,
-      `${order.borrowerName} returned "${order.bookTitle}" ${lateDays} day(s) late.`,
-      `[Admin Alert] Late fine ₹${amountInr} — ${order.trackingCode}`
-    );
-  }
   if (borrower) {
     pushNotification({
       recipientId: borrower.id,
@@ -3084,7 +3264,7 @@ app.post('/api/orders/:id/verify-return', requireAuth, (req: AuthedRequest, res)
       audience: 'student',
       type: 'return_verified',
       title: `Return verified: ${order.bookTitle}`,
-      body: `Return confirmed in ${condition} condition.${lateDays > 0 ? ` Late fine: ₹${lateDays * fineRate}.` : ' Returned on time!'}`,
+      body: `Return confirmed in ${condition} condition.${fineAmountInr > 0 ? ` Late fine: ₹${fineAmountInr}.` : lateDays > 0 ? ` Returned ${lateDays} day(s) late.` : ' Returned on time!'}`,
       emailSubject: `[${db.settings.collegeName}] Return verified — ${order.bookTitle}`,
     });
   }
@@ -3102,6 +3282,10 @@ app.post('/api/orders/:id/extend', requireAuth, (req: AuthedRequest, res) => {
   }
   if (order === 'forbidden') {
     res.status(403).json({ error: 'Access denied for this delivery.' });
+    return;
+  }
+  if (order.stage !== 'delivered' && order.stage !== 'return_scheduled') {
+    res.status(400).json({ error: 'Due date can only be extended while the book is with the borrower.' });
     return;
   }
   if (order.extensionsUsed >= 2) {
@@ -3247,7 +3431,7 @@ app.post('/api/fines/:id/mark-paid', requireAuth, (req: AuthedRequest, res) => {
     res.status(404).json({ error: 'Fine record not found.' });
     return;
   }
-  if (fine.studentId !== user.id && user.role !== 'admin') {
+  if (fine.studentId !== user.id && !isOwnerAdmin(user)) {
     res.status(403).json({ error: 'Access denied for this fine.' });
     return;
   }
@@ -3275,7 +3459,7 @@ app.post('/api/fines/:id/mark-paid', requireAuth, (req: AuthedRequest, res) => {
 app.post('/api/notifications/read-all', requireAuth, (req: AuthedRequest, res) => {
   const user = req.user!;
   for (const n of db.notifications) {
-    if (n.recipientId === user.id || (user.role === 'admin' && n.audience === 'admin')) {
+    if (n.recipientId === user.id || (isOwnerAdmin(user) && n.audience === 'admin')) {
       n.read = true;
     }
   }
@@ -3336,7 +3520,7 @@ app.delete('/api/admin/books/:id', requireAdmin, (req: AuthedRequest, res) => {
 
 app.patch('/api/admin/students/:id/status', requireAdmin, (req: AuthedRequest, res) => {
   const admin = req.user!;
-  const student = db.users.find((u) => u.id === req.params.id && u.role !== 'admin');
+  const student = db.users.find((u) => u.id === req.params.id && !isOwnerAdmin(u));
   if (!student) {
     res.status(404).json({ error: 'Student not found.' });
     return;
@@ -3414,15 +3598,27 @@ app.patch('/api/admin/orders/:id', requireAdmin, (req: AuthedRequest, res) => {
     return;
   }
   const nowIso = new Date().toISOString();
-  if (typeof req.body?.deliveryPartner === 'string') {
+  const prevPartner = order.deliveryPartner;
+  const partnerProvided = typeof req.body?.deliveryPartner === 'string';
+  if (partnerProvided) {
     order.deliveryPartner = strField(req.body.deliveryPartner, 80) || undefined;
   }
   const nextStage = req.body?.nextStage as DeliveryStage | undefined;
   const note = strField(req.body?.note, 220);
+  const stageChanged = Boolean(nextStage && VALID_STAGES.includes(nextStage) && nextStage !== order.stage);
+  const partnerChanged = partnerProvided && order.deliveryPartner !== prevPartner;
+
   if (nextStage && VALID_STAGES.includes(nextStage)) {
+    const previousStage = order.stage;
     order.stage = nextStage;
+    order.routeProgress = ORDER_STAGE_PROGRESS[nextStage];
+    order.courierCoords = lerpCoords(
+      order.pickupCoords ?? DEFAULT_CAMPUS_CENTER,
+      order.dropoffCoords ?? DEFAULT_CAMPUS_CENTER,
+      order.routeProgress
+    );
     order.lastLocationUpdate = nowIso;
-    if (nextStage === 'delivered') {
+    if (nextStage === 'delivered' && !order.deliveredDate) {
       const borrowDays = db.settings.defaultBorrowDays || 15;
       order.deliveredDate = nowIso;
       order.dueDate = addDaysIso(nowIso, borrowDays);
@@ -3438,20 +3634,31 @@ app.patch('/api/admin/orders/:id', requireAdmin, (req: AuthedRequest, res) => {
           emailSubject: `[${db.settings.collegeName}] Order delivered — ${order.bookTitle}`,
         });
       }
-    } else if (nextStage === 'cancelled') {
+    } else if (nextStage === 'cancelled' && previousStage !== 'cancelled') {
       order.cancelledReason = note || 'Cancelled by administrator.';
-      const book = db.books.find((b) => b.id === order.bookId);
-      if (book && book.status === 'on_loan') book.status = 'available';
-    } else if (nextStage === 'returned') {
+      releaseOrderBooks(order);
+    } else if (nextStage === 'returned' && previousStage !== 'returned') {
       order.returnedDate = nowIso;
-      const book = db.books.find((b) => b.id === order.bookId);
-      if (book) book.status = 'available';
+      releaseOrderBooks(order);
+      recordLateFineIfApplicable(order, nowIso);
     }
     order.history.push({
       stage: nextStage,
       label: DELIVERY_STAGE_LABELS[nextStage],
       timestamp: nowIso,
-      note: note || `Updated by Admin${order.deliveryPartner ? ` (Partner: ${order.deliveryPartner})` : ''}.`,
+      note: note || `Updated by Admin${order.deliveryPartner ? ` (Volunteer: ${order.deliveryPartner})` : ''}.`,
+    });
+  } else if (note || partnerChanged) {
+    order.lastLocationUpdate = nowIso;
+    order.history.push({
+      stage: order.stage,
+      label: 'Admin dispatch note',
+      timestamp: nowIso,
+      note:
+        note ||
+        (order.deliveryPartner
+          ? `Assigned campus volunteer: ${order.deliveryPartner}.`
+          : 'Cleared assigned campus volunteer.'),
     });
   }
   saveDb(db);
@@ -3507,15 +3714,17 @@ app.patch('/api/admin/settings', requireAdmin, (req: AuthedRequest, res) => {
   if (typeof req.body?.enforceEmailDomain === 'boolean') {
     db.settings.enforceEmailDomain = req.body.enforceEmailDomain;
   }
-  if (typeof req.body?.requireBookApproval === 'boolean') {
-    db.settings.requireBookApproval = req.body.requireBookApproval;
-  }
+  // Mandatory rule: student book listings always require admin approval before going live.
+  db.settings.requireBookApproval = true;
   if (typeof req.body?.defaultBorrowDays !== 'undefined') {
     const days = Math.min(90, Math.max(1, Math.round(Number(req.body.defaultBorrowDays) || 15)));
     db.settings.defaultBorrowDays = days;
   }
   if (typeof req.body?.fineRatePerDay !== 'undefined') {
-    const rate = Math.min(500, Math.max(0, Math.round(Number(req.body.fineRatePerDay) || 10)));
+    const parsedRate = Number(req.body.fineRatePerDay);
+    const rate = Number.isFinite(parsedRate)
+      ? Math.min(500, Math.max(0, Math.round(parsedRate)))
+      : 10;
     db.settings.fineRatePerDay = rate;
   }
   saveDb(db);

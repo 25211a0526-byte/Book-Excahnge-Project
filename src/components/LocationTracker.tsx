@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { LocateFixed, MapPin, Navigation } from 'lucide-react';
 import { DeliveryOrder } from '../types';
-import { formatInr, formatTimeShort } from '../utils/storage';
+import { formatTimeShort } from '../utils/storage';
 
 interface LocationTrackerProps {
   order: DeliveryOrder;
@@ -108,8 +108,8 @@ export function LocationTracker({
           <span className="text-ink-subtle" aria-hidden="true">
             ·
           </span>
-          <span className="font-mono tabular-nums text-ink-muted">
-            {formatInr(order.deliveryFeeInr)} delivery (₹0 book)
+          <span className="font-mono text-forest">
+            Campus route
           </span>
         </div>
 
@@ -137,7 +137,7 @@ export function LocationTracker({
               <path
                 d="M 30 0 L 0 0 0 30"
                 fill="none"
-                stroke="#ecece7"
+                stroke="#ece8e0"
                 strokeWidth="1"
               />
             </pattern>
@@ -148,7 +148,7 @@ export function LocationTracker({
           <path
             d={pathD}
             fill="none"
-            stroke="#d0d0ca"
+            stroke="#c8c4bc"
             strokeWidth="3"
             strokeDasharray="6 5"
             strokeLinecap="round"
@@ -158,7 +158,7 @@ export function LocationTracker({
           <path
             d={pathD}
             fill="none"
-            stroke="#1b4332"
+            stroke="#1B4332"
             strokeWidth="3.5"
             strokeLinecap="round"
             pathLength={100}
@@ -166,12 +166,12 @@ export function LocationTracker({
           />
 
           {/* Pickup Node */}
-          <circle cx={x0} cy={y0} r="6" fill="#ffffff" stroke="#18181b" strokeWidth="2.5" />
+          <circle cx={x0} cy={y0} r="6" fill="#ffffff" stroke="#191B1D" strokeWidth="2.5" />
           <text
             x={x0}
             y={y0 + 20}
             fontSize="10"
-            fill="#575752"
+            fill="#565B62"
             textAnchor="start"
             fontFamily="Plus Jakarta Sans, sans-serif"
           >
@@ -179,12 +179,12 @@ export function LocationTracker({
           </text>
 
           {/* Destination Node */}
-          <circle cx={x2} cy={y2} r="6" fill="#ffffff" stroke="#1b4332" strokeWidth="2.5" />
+          <circle cx={x2} cy={y2} r="6" fill="#ffffff" stroke="#1B4332" strokeWidth="2.5" />
           <text
             x={x2}
             y={y2 + 20}
             fontSize="10"
-            fill="#575752"
+            fill="#565B62"
             textAnchor="end"
             fontFamily="Plus Jakarta Sans, sans-serif"
           >
@@ -196,14 +196,14 @@ export function LocationTracker({
             cx={markerX}
             cy={markerY}
             r="11"
-            fill="#1b4332"
+            fill="#1B4332"
             opacity="0.16"
           />
           <circle
             cx={markerX}
             cy={markerY}
             r="6.5"
-            fill="#1b4332"
+            fill="#1B4332"
             stroke="#ffffff"
             strokeWidth="2"
           />
@@ -212,9 +212,9 @@ export function LocationTracker({
             y={markerY - 14}
             fontSize="10"
             fontWeight="600"
-            fill="#18181b"
+            fill="#191B1D"
             textAnchor="middle"
-            fontFamily="IBM Plex Mono, monospace"
+            fontFamily="JetBrains Mono, monospace"
           >
             {progress}%
           </text>

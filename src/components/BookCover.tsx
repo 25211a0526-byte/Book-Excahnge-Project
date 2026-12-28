@@ -13,49 +13,43 @@ interface BookCoverProps {
 
 const THEME_STYLES: Record<
   ClothTheme,
-  { bg: string; ink: string; accent: string; spine: string; rule: string }
+  { bg: string; ink: string; accent: string; spine: string }
 > = {
   forest: {
-    bg: '#224739',
-    ink: '#f3f2ec',
-    accent: '#98b4a4',
-    spine: '#183329',
-    rule: 'rgba(243, 242, 236, 0.26)',
+    bg: '#2E4A3D',
+    ink: '#EDF5F0',
+    accent: '#A7D7C5',
+    spine: 'rgba(0, 0, 0, 0.25)',
   },
   slate: {
-    bg: '#47657a',
-    ink: '#f4f6f7',
-    accent: '#c0d1dc',
-    spine: '#344c5d',
-    rule: 'rgba(244, 246, 247, 0.28)',
+    bg: '#2C3E50',
+    ink: '#ECF0F1',
+    accent: '#BDC3C7',
+    spine: 'rgba(0, 0, 0, 0.25)',
   },
   cobalt: {
-    bg: '#2b3a55',
-    ink: '#f2f3f5',
-    accent: '#aeb9cc',
-    spine: '#1e2a3f',
-    rule: 'rgba(242, 243, 245, 0.24)',
+    bg: '#111928',
+    ink: '#F3F4F6',
+    accent: '#93C5FD',
+    spine: 'rgba(0, 0, 0, 0.3)',
   },
   plum: {
-    bg: '#4a2e38',
-    ink: '#f5f1f2',
-    accent: '#d4b8c0',
-    spine: '#362028',
-    rule: 'rgba(245, 241, 242, 0.26)',
+    bg: '#8C5A48',
+    ink: '#FFF6EE',
+    accent: '#EAD1C5',
+    spine: 'rgba(0, 0, 0, 0.24)',
   },
   graphite: {
-    bg: '#34383b',
-    ink: '#f4f4f2',
-    accent: '#b7bcc0',
-    spine: '#242729',
-    rule: 'rgba(244, 244, 242, 0.24)',
+    bg: '#4A5568',
+    ink: '#F7FAFC',
+    accent: '#CBD5E0',
+    spine: 'rgba(0, 0, 0, 0.25)',
   },
   stone: {
-    bg: '#6d6b64',
-    ink: '#f8f7f3',
-    accent: '#dcd9cf',
-    spine: '#54524c',
-    rule: 'rgba(248, 247, 243, 0.30)',
+    bg: '#556B2F',
+    ink: '#FAF9F6',
+    accent: '#E2E8F0',
+    spine: 'rgba(0, 0, 0, 0.24)',
   },
 };
 
@@ -73,14 +67,14 @@ export function BookCover({
   if (coverImage && !imageFailed) {
     return (
       <div
-        className={`relative aspect-[3/4] w-full overflow-hidden bg-surface-muted ${className}`}
+        className={`relative aspect-[3/4] w-full overflow-hidden rounded-[4px] border border-line bg-surface-muted ${className}`}
       >
         <img
           src={coverImage}
           alt={`Cover of ${title} by ${author}`}
           referrerPolicy="no-referrer"
           onError={() => setImageFailed(true)}
-          className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.02]"
+          className="h-full w-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03]"
         />
       </div>
     );
@@ -88,76 +82,49 @@ export function BookCover({
 
   return (
     <div
-      className={`relative aspect-[3/4] w-full overflow-hidden bg-surface-muted flex items-center justify-center ${
-        compact ? 'p-2' : 'p-6 sm:p-7'
+      className={`relative aspect-[3/4] w-full overflow-hidden rounded-[4px] border border-line bg-surface-muted flex items-center justify-center ${
+        compact ? 'p-1.5' : ''
       } ${className}`}
     >
       <div
-        className="relative h-full w-full cloth-grain flex flex-col justify-between overflow-hidden rounded-[2px] shadow-[0_8px_20px_-6px_rgba(24,24,27,0.28)]"
+        className={`relative flex flex-col justify-between overflow-hidden rounded-[2px] cloth-grain shadow-[4px_6px_16px_rgba(0,0,0,0.2)] ${
+          compact ? 'h-full w-full p-2' : 'h-[84%] w-[78%] p-4 pl-5'
+        }`}
         style={{ backgroundColor: theme.bg, color: theme.ink }}
       >
-        {/* Bound spine crease */}
+        {/* Archival spine crease */}
         <div
-          className="absolute inset-y-0 left-0 w-[8%]"
+          className={`absolute inset-y-0 left-0 ${compact ? 'w-[4px]' : 'w-[7px]'}`}
           style={{ backgroundColor: theme.spine }}
           aria-hidden="true"
         />
-        <div
-          className="absolute inset-y-0 left-[8%] w-px"
-          style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}
-          aria-hidden="true"
-        />
 
-        {/* Hairline inner frame */}
-        <div
-          className={`relative z-10 flex h-full flex-col justify-between pl-[15%] pr-[10%] ${
-            compact ? 'py-2' : 'py-5'
-          }`}
-        >
-          <div
-            className="flex h-full flex-col justify-between border px-3 py-4"
-            style={{ borderColor: theme.rule }}
-          >
-            {!compact ? (
-              <>
-                <div className="space-y-2">
-                  <p
-                    className="text-[10px] tracking-[0.14em] uppercase truncate"
-                    style={{ color: theme.accent }}
-                  >
-                    {author}
-                  </p>
-                  <div
-                    className="h-px w-8"
-                    style={{ backgroundColor: theme.rule }}
-                  />
-                  <h4 className="font-display text-[17px] leading-[1.2] font-normal tracking-[-0.01em] line-clamp-4">
-                    {title}
-                  </h4>
-                </div>
-                <div className="flex items-center justify-between pt-2">
-                  <span
-                    className="text-[9px] tracking-[0.16em] uppercase"
-                    style={{ color: theme.accent }}
-                  >
-                    FolioLoop
-                  </span>
-                  <BookOpen
-                    className="h-3.5 w-3.5 opacity-60"
-                    aria-hidden="true"
-                  />
-                </div>
-              </>
-            ) : (
-              <div className="flex h-full items-center justify-center">
-                <BookOpen
-                  className="h-4 w-4 opacity-75"
-                  aria-hidden="true"
-                />
-              </div>
-            )}
+        {!compact ? (
+          <>
+            <p
+              className="relative z-10 font-mono text-[10px] uppercase tracking-[0.06em] truncate"
+              style={{ color: theme.accent }}
+            >
+              {author}
+            </p>
+            <h4 className="relative z-10 font-display text-[19px] leading-[1.16] font-bold line-clamp-4">
+              {title}
+            </h4>
+            <div className="relative z-10 flex items-center justify-between">
+              <span
+                className="font-mono text-[9px] uppercase tracking-[0.12em]"
+                style={{ color: theme.accent }}
+              >
+                FolioLoop
+              </span>
+              <BookOpen className="h-3 w-3 opacity-65" aria-hidden="true" />
+            </div>
+          </>
+        ) : (
+          <div className="relative z-10 flex h-full items-center justify-center">
+            <BookOpen className="h-4 w-4 opacity-80" aria-hidden="true" />
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
