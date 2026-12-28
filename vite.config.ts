@@ -4,14 +4,9 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-
-export default defineConfig({
-  plugins: [react()],
-  base: '/Book-Excahnge-Project/',
-});
-
 export default defineConfig(() => {
   return {
+    base: '/Book-Excahnge-Project/',
     plugins: [
       react(),
       tailwindcss(),
