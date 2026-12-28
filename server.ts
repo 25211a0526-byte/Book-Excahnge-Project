@@ -1127,7 +1127,26 @@ function saveDb(db: DatabaseSchema): void {
   fs.renameSync(tempFile, DATA_FILE);
 }
 
+function resetOwnerPassword(newPassword: string): boolean {
+  const admin = db.users.find(
+    (u) => u.email.trim().toLowerCase() === OWNER_ADMIN_EMAIL
+  );
+
+  if (!admin) return false;
+
+  const salt = crypto.randomBytes(16).toString('hex');
+
+  admin.passwordSalt = salt;
+  admin.passwordHash = hashPassword(newPassword, salt);
+
+  saveDb(db);
+  return true;
+}
+
 const db = loadDb();
+if (process.env.ADMIN_RESET_PASSWORD) {
+  resetOwnerPassword(process.env.ADMIN_RESET_PASSWORD);
+}
 const sessions = new Map<string, SessionRecord>();
 
 function createSession(userId: string): string {
