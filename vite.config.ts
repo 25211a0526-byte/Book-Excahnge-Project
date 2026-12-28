@@ -7,7 +7,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig({
   plugins: [react()],
-  base: '/Book-Exchange-Project/',
+  base: '/Book-Excahnge-Project/',
 });
 
 export default defineConfig(() => {
